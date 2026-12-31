@@ -20,11 +20,9 @@ import { ConfigService } from '@nestjs/config';
 import { MinioContainer, StartedMinioContainer } from '@testcontainers/minio';
 import { DocumentStorageService } from '../../../src/documents/document-storage.service';
 
-// docker-compose.yml's `minio` service image - kept in sync manually (see support/database.ts's
-// identical note for POSTGRES_IMAGE): if that pin changes, update this one too. Quay is MinIO's
-// maintained public registry for the community image; keeping the exact release tag unchanged
-// avoids changing test semantics while Docker Hub no longer resolves minio/minio reliably.
-const MINIO_IMAGE = 'quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z';
+// docker-compose.yml's `minio` service image - scripts/check-docker.py fails when the two pins
+// differ. See the comment there for why this is Chainguard's build rather than minio/minio.
+const MINIO_IMAGE = 'cgr.dev/chainguard/minio@sha256:ae73835075ee168f1745cc28d4cf5bbd6a5973e5609b2b2593280aaa495ea113';
 const TEST_BUCKET = 'fodip-test-documents';
 
 export interface IntegrationStorage {
@@ -47,7 +45,13 @@ export async function startIntegrationStorage(): Promise<IntegrationStorage> {
   const externalEndpoint = process.env.TEST_STORAGE_ENDPOINT;
   const container: StartedMinioContainer | undefined = externalEndpoint
     ? undefined
-    : await new MinioContainer(MINIO_IMAGE).withUsername('fodip_test').withPassword('fodip_test_secret').start();
+    : await new MinioContainer(MINIO_IMAGE)
+      .withUsername('fodip_test')
+      .withPassword('fodip_test_secret')
+      // The image already contains /data: without a mount, MinIO's renames cross overlayfs layers
+      // and fail with "Rename across devices not allowed". A tmpfs is also discarded with the test.
+      .withTmpFs({ '/data': 'rw,mode=1777' })
+      .start();
 
   const endpoint = externalEndpoint ?? container!.getConnectionUrl();
   const accessKeyId = externalEndpoint ? (process.env.TEST_STORAGE_ACCESS_KEY ?? 'S3RVER') : container!.getUsername();

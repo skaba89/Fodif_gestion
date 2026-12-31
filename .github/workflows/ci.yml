@@ -127,7 +127,7 @@ jobs:
 
       # No `services:` block needed: apps/api/test/integration/support/database.ts and
       # support/storage.ts each start their own disposable container per spec file via
-      # Testcontainers (postgres:16.10-alpine and minio/minio respectively - the same images
+      # Testcontainers (postgres:16.10-alpine and Chainguard MinIO respectively - the same images
       # docker-compose.yml's `postgres`/`minio` services pin) - ubuntu-latest runners already have
       # a working Docker daemon. Verified locally against a real Postgres and a real S3-compatible
       # server before this was wired into CI (see docs/20-TESTS-ENTREPRISE.md, axe E2): this
