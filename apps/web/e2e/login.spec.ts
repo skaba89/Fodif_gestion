@@ -114,7 +114,7 @@ test.describe('Unified login flow', () => {
     await expect(page.getByTestId('profile-email')).toHaveText('pme@fodip.local');
     await expect(page.getByTestId('profile-roles')).toContainText('PME');
 
-    await page.getByRole('button', { name: 'Retour à mon espace' }).click();
+    await page.getByRole('link', { name: 'Retour à mon espace' }).click();
     await expect(page).toHaveURL(/\/entrepreneur$/);
 
     await menuButton.click();

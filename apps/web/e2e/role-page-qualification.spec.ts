@@ -195,10 +195,14 @@ async function expectAccountPageVisuals(page: Page, routeLabel: string) {
       overflowing: [...document.querySelectorAll('body *')]
         .filter((element) => {
           const box = element.getBoundingClientRect();
-          return box.width > 0 && box.right > document.documentElement.clientWidth + 1;
+          const viewport = document.documentElement.clientWidth;
+          // scrollWidth also catches text spilling out of a box that itself fits the viewport.
+          const spills = element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1
+            && getComputedStyle(element).overflowX === 'visible' && box.left + element.scrollWidth > viewport + 1;
+          return box.width > 0 && (box.right > viewport + 1 || spills);
         })
-        .slice(0, 8)
-        .map((element) => `${element.tagName.toLowerCase()}.${element.getAttribute('class') ?? ''} → ${Math.round(element.getBoundingClientRect().right)}px`),
+        .slice(-8)
+        .map((element) => `${element.tagName.toLowerCase()}.${element.getAttribute('class') ?? ''} → ${Math.round(element.getBoundingClientRect().left + element.scrollWidth)}px`),
     };
   });
 
