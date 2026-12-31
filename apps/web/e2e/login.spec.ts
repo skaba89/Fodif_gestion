@@ -24,7 +24,7 @@ test.describe('Unified login flow', () => {
       ['AGENT_FODIP', '/agent/tableau-de-bord'],
       ['COMITE_FINANCEMENT', '/comite/tableau-de-bord'],
       ['AUDITEUR', '/auditeur/tableau-de-bord'],
-      ['PARTENAIRE_BANCAIRE', '/partenaire/financements'],
+      ['PARTENAIRE_BANCAIRE', '/partenaire/tableau-de-bord'],
       ['PME', '/entrepreneur'],
     ];
 
@@ -106,7 +106,7 @@ test.describe('Unified login flow', () => {
     await expect(drawer).toBeVisible();
     await expect(drawer.getByText('pme@fodip.local')).toHaveCount(0);
     await expect(drawer.getByText('PME', { exact: true })).toHaveCount(0);
-    await expect(drawer.getByRole('link', { name: 'Mon espace' })).toBeVisible();
+    await expect(drawer.getByRole('link', { name: 'Accueil', exact: true })).toBeVisible();
     await expect(drawer.getByRole('link', { name: 'Mon profil' })).toBeVisible();
 
     await drawer.getByRole('link', { name: 'Mon profil' }).click();
