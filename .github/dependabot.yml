@@ -62,6 +62,11 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # init et analyze doivent toujours porter la même version : proposées séparément (PR #219 et
+    # #220), chacune échoue avec « Loaded a configuration file for version X, but running Y ».
+    groups:
+      codeql-action:
+        patterns: ["github/codeql-action*"]
     labels: [dependencies, ci]
     commit-message:
       prefix: chore(ci)
