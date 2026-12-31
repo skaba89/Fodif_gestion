@@ -55,32 +55,12 @@
 # 33803714725) échoue déjà de façon identique : cette dérive n'est pas causée par cette PR, mais sa
 # correction l'est, faute d'un autre correctif déjà mergé à porter.
 
-# util-linux (bsdutils, libblkid1, libmount1, libsmartcols1, libuuid1, mount, util-linux,
-# util-linux-extra) - TOCTOU via ancestor directory swap during mount. Sévérité : HIGH. Debian
-# status: affected, no fixed version. This image's runtime user (`node`, non-root) never invokes
-# `mount`.
-CVE-2026-53613
-
-# util-linux (même liste de paquets que ci-dessus) - a failed external mount helper still runs
-# privileged X-mount post-hooks. Sévérité : HIGH. Debian status: affected, no fixed version. This
-# image's runtime user never invokes `mount` or any mount helper.
-CVE-2026-76642
-
-# util-linux (même liste de paquets) - `nsenter --join-cgroup` leaks root cgroup migration
-# authority. Sévérité : HIGH. Debian status: affected, no fixed version. This image never invokes
-# `nsenter` or manipulates cgroups at runtime (no init system, single Node.js process per
-# container).
-CVE-2026-78408
-
-# util-linux (même liste de paquets) - X-mount.subdir detached-tree resolution can escape via
-# intermediate symlinks. Sévérité : HIGH. Debian status: affected, no fixed version. This image's
-# runtime user never invokes `mount`.
-CVE-2026-78409
-
-# util-linux (même liste de paquets) - restricted bind mounts do not pin the source, allowing
-# X-mount.owner/group/mode to affect an attacker-controlled target. Sévérité : HIGH. Debian
-# status: affected, no fixed version. This image's runtime user never invokes `mount`.
-CVE-2026-78410
+# REVUE DU 2026-12-31 (P01) : 12 exceptions retirées - Debian publie désormais leur correctif dans
+# bookworm-security (util-linux : CVE-2026-53613, -76642, -78408, -78409, -78410 ; perl :
+# CVE-2026-13221, -42496, -8376, -42497, -48962, -57432, -57433), vérifié une par une sur
+# security-tracker.debian.org. Restent 6 exceptions, toujours sans correctif Debian.
+# DÉCISION REQUISE : l'acceptation ci-dessus a expiré le 2026-12-02 ; sa reconduction pour ces 6
+# exceptions revient au responsable désigné et n'est pas prononcée par cette revue.
 
 # gzip - information disclosure via global buffer overflow in LZH decompression. Sévérité :
 # MEDIUM. Debian status: fix_deferred, no fixed version. gzip is never invoked by this image at
@@ -101,41 +81,6 @@ CVE-2026-16742
 # execution. Sévérité : HIGH. Debian status: affected, no fixed version. Not invoked by this image
 # (no interactive terminal UI in either the API or the Next.js server).
 CVE-2025-69720
-
-# perl-base - incorrect regular expression processing via large regular expressions. Sévérité :
-# CRITICAL. Debian status: affected, no fixed version. Perl is bundled with the base image but
-# never invoked by either application at runtime (Node.js only). Solution cible : retirer perl du
-# stage runtime (voir note de gouvernance en tête de fichier).
-CVE-2026-13221
-
-# perl-Archive-Tar - path traversal via crafted symlinks. Sévérité : HIGH. Debian status:
-# fix_deferred, no fixed version. Same reasoning as CVE-2026-13221: perl-Archive-Tar is never
-# invoked here.
-CVE-2026-42496
-
-# perl - heap buffer overflow when compiling regular expressions, 32-bit builds only. Sévérité :
-# MEDIUM. This image is amd64/x86_64 (docker-compose.yml, CI runners) - the vulnerable code path
-# does not apply here regardless of Debian's fix status, but perl is unused either way (see
-# CVE-2026-13221).
-CVE-2026-8376
-
-# perl-Archive-Tar - arbitrary file modification via crafted hardlinks during archive extraction.
-# Sévérité : HIGH. Debian status: fix_deferred, no fixed version. perl-Archive-Tar never invoked
-# here.
-CVE-2026-42497
-
-# perl-IO-Compress - arbitrary code execution via attacker-controlled output glob. Sévérité :
-# HIGH. Debian status: affected, no fixed version. perl-IO-Compress never invoked here.
-CVE-2026-48962
-
-# perl - information disclosure via integer overflow in pack/unpack. Sévérité : MEDIUM. Debian
-# status: affected, no fixed version. Perl never invoked here.
-CVE-2026-57432
-
-# Storable (bundled with perl) - denial of service via signed integer overflow in
-# deserialization. Sévérité : MEDIUM. Debian status: affected, no fixed version. Never invoked
-# here.
-CVE-2026-57433
 
 # perl-Archive-Tar - denial of service via crafted tar header with an oversized entry. Sévérité :
 # MEDIUM. Debian status: fix_deferred, no fixed version. perl-Archive-Tar never invoked here.

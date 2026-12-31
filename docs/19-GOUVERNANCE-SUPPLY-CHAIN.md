@@ -288,6 +288,10 @@ l'aveugle, faute d'environnement Docker disponible pour la vérifier dans le bac
 (un vrai re-scan Trivy, pas une relecture du fichier) reste le travail du job CI `docker` sur la PR
 de ce lot, comme pour toute vérification qui dépend de Docker dans ce bac à sable.
 
+**Mise à jour du 2026-12-31 (P01)** : 12 des 18 exceptions alors listées ont été retirées, Debian
+ayant publié leur correctif dans `bookworm-security`. Les 6 restantes n'en ont toujours pas. Leur
+acceptation a expiré le 2026-12-02 : **DÉCISION REQUISE** du responsable désigné pour la reconduire.
+
 ## Mise à jour — SBOM signé (axe E7, `docs/14-ROADMAP-SAAS-PREMIUM.md`)
 
 Le SBOM CycloneDX généré par le job `docker` (`anchore/sbom-action`, une entrée par image) était
