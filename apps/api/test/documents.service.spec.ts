@@ -54,6 +54,7 @@ describe('DocumentsService security', () => {
   it('detects a modified stored object before returning it', async () => {
     const repository = {
       findOwnedById: jest.fn().mockResolvedValue({ storageKey: 'private/key', checksumSha256: 'invalid', nomFichier: 'rccm.pdf' }),
+      isInfected: jest.fn().mockResolvedValue(false),
     };
     const storage = { download: jest.fn().mockResolvedValue({ buffer: pdfBuffer, contentType: 'application/pdf' }) };
     const service = new DocumentsService(repository as never, storage as never, clamavDisabled as never, workload as never);
@@ -77,14 +78,14 @@ describe('DocumentsService security', () => {
   });
 
   it('verify() throws ConflictException, not a silent no-op, when the document has been replaced by a newer upload', async () => {
-    const repository = { findById: jest.fn().mockResolvedValue({ dossierId: 'd1' }), verify: jest.fn().mockResolvedValue({ outcome: 'SUPERSEDED' }) };
+    const repository = { findById: jest.fn().mockResolvedValue({ dossierId: 'd1' }), isInfected: jest.fn().mockResolvedValue(false), verify: jest.fn().mockResolvedValue({ outcome: 'SUPERSEDED' }) };
     const service = new DocumentsService(repository as never, {} as never, clamavDisabled as never, workload as never);
     await expect(service.verify(pme, '44444444-4444-4444-8444-444444444444', 'VALIDE'))
       .rejects.toBeInstanceOf(ConflictException);
   });
 
   it('verify() succeeds on the current version of a document', async () => {
-    const repository = { findById: jest.fn().mockResolvedValue({ dossierId: 'd1' }), verify: jest.fn().mockResolvedValue({ outcome: 'OK', id: 'doc-1' }) };
+    const repository = { findById: jest.fn().mockResolvedValue({ dossierId: 'd1' }), isInfected: jest.fn().mockResolvedValue(false), verify: jest.fn().mockResolvedValue({ outcome: 'OK', id: 'doc-1' }) };
     const service = new DocumentsService(repository as never, {} as never, clamavDisabled as never, workload as never);
     await expect(service.verify(pme, 'doc-1', 'VALIDE')).resolves.toEqual({
       id: 'doc-1', statutVerification: 'VALIDE', verificationComment: null,
@@ -101,6 +102,22 @@ describe('DocumentsService security', () => {
     expect(refused.get).toHaveBeenCalledWith(pme, 'd1');
     expect(repository.verify).not.toHaveBeenCalled();
     expect(storage.download).not.toHaveBeenCalled();
+  });
+
+  it('gives and validates an infected file to nobody, but lets the agent reject it', async () => {
+    const repository = {
+      findById: jest.fn().mockResolvedValue({ dossierId: 'd1' }), findOwnedById: jest.fn().mockResolvedValue({}), recordAccess: jest.fn(),
+      isInfected: jest.fn().mockResolvedValue(true), verify: jest.fn().mockResolvedValue({ outcome: 'OK', id: 'doc-1' }),
+    };
+    const storage = { download: jest.fn() };
+    const service = new DocumentsService(repository as never, storage as never, clamavDisabled as never, workload as never);
+    await expect(service.downloadOwn(pme, 'doc-1')).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.downloadForReview(pme, 'doc-1')).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.verify(pme, 'doc-1', 'VALIDE')).rejects.toBeInstanceOf(ConflictException);
+    expect(storage.download).not.toHaveBeenCalled();
+    expect(repository.verify).not.toHaveBeenCalled();
+    expect(repository.recordAccess.mock.calls.map((call) => call[2])).toEqual(Array(3).fill('DOCUMENT_BLOCKED_INFECTED'));
+    await expect(service.verify(pme, 'doc-1', 'REJETE', 'Fichier infecté')).resolves.toMatchObject({ statutVerification: 'REJETE' });
   });
 
   // Axe E6 (docs/14-ROADMAP-SAAS-PREMIUM.md) - antivirus scanning.
