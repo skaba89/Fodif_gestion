@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [allow, block]
+        pw: ['1.63.0', '1.66.0']
         path: [/, /connexion]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -21,9 +21,10 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @fodip/web build
+      - run: pnpm --filter @fodip/web add -D @playwright/test@${{ matrix.pw }} --no-frozen-lockfile
       - run: pnpm --filter @fodip/web exec playwright install --with-deps firefox
       - working-directory: apps/web
         run: |
           npx next start -p 3000 > /tmp/web.log 2>&1 &
           for i in $(seq 1 30); do curl -sf localhost:3000/ > /dev/null && break; sleep 1; done
-          timeout 600 node probe.mjs ${{ matrix.path }} ${{ matrix.mode }} 250
+          timeout 600 node probe.mjs ${{ matrix.path }} allow 400
