@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ApplicationsModule } from './applications/applications.module';
 import { AdministrationModule } from './administration/administration.module';
 import { AgentApplicationsModule } from './agent-applications/agent-applications.module';
+import { AiGatewayModule } from './ai-gateway/ai-gateway.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
@@ -57,6 +58,7 @@ import { UsersModule } from './users/users.module';
     CommitteeModule,
     ApplicationsModule,
     AgentApplicationsModule,
+    AiGatewayModule,
     AnalyticsModule,
     AuditModule,
     CommunicationsModule,
