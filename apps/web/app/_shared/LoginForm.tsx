@@ -5,6 +5,7 @@ import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { resolveRoleHome } from '../../lib/portal-access';
 import FodipOfficialBrand from './FodipOfficialBrand';
+import ProductNotice from './ProductNotice';
 import premium from './LoginForm.module.css';
 
 type Step = 'credentials' | 'setup' | 'verify';
@@ -358,7 +359,7 @@ function LoginFormInner({
 
           <footer className={premium.legalFooter}>
             <nav aria-label="Liens légaux"><a href="/mentions-legales">Mentions légales</a><a href="/accessibilite">Accessibilité</a><a href="/confidentialite">Confidentialité</a></nav>
-            <span>République de Guinée — FODIP</span>
+            <ProductNotice />
           </footer>
         </div>
       </section>

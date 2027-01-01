@@ -32,6 +32,12 @@ test.describe('Shared institutional UI', () => {
     await expect(visibleLoginLogo).toHaveCount(1);
     await expect.poll(async () => visibleLoginLogo.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
     await expect(page.getByRole('heading', { name: 'Connexion FODIP', exact: true })).toBeVisible();
+
+    // The official logo is displayed, so every public page also says that this is not the official portal.
+    for (const path of ['/', '/connexion', '/mentions-legales']) {
+      await page.goto(path);
+      await expect(page.getByTestId('product-notice')).toHaveText(/DSIG Consulting.*pas le portail officiel du FODIP/);
+    }
   });
 
   test('Button exposes disabled/loading states and Dialog restores focus on Escape', async ({ page }) => {

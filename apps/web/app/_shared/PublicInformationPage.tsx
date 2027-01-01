@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import FodipOfficialBrand from './FodipOfficialBrand';
+import ProductNotice from './ProductNotice';
 import styles from './PublicInformationPage.module.css';
 
 export type PublicInformationSection = {
@@ -48,7 +49,7 @@ export default function PublicInformationPage({
         </div>
 
         <footer className={styles.footer}>
-          <span>République de Guinée — FODIP</span>
+          <ProductNotice />
           <nav aria-label="Informations institutionnelles">
             <Link href="/mentions-legales">Mentions légales</Link>
             <Link href="/accessibilite">Accessibilité</Link>

@@ -13,6 +13,7 @@ import {
 import ThemeToggle from './ThemeToggle';
 import Drawer from './Drawer';
 import FodipOfficialBrand from './FodipOfficialBrand';
+import ProductNotice from './ProductNotice';
 import ConnectivityBanner from './ConnectivityBanner';
 import { ChevronRightIcon, MenuIcon } from './Icons';
 import styles from './AppShellInstitutional.module.css';
@@ -274,7 +275,7 @@ export default function AppShell({
             <div role="status" aria-live="polite" className={styles.notice}>Vérification de la session sécurisée…</div>
           )}
         </div>
-        <footer className={styles.footer}>{footer}</footer>
+        <footer className={styles.footer}>{footer}<br /><ProductNotice /></footer>
       </div>
 
       <nav className={styles.bottomNav} aria-label={`Navigation mobile ${portalLabel}`}>
