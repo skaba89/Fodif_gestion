@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const PASSWORD = 'FodipDemo2026!';
 
 test.describe('Espace Administration institutionnel', () => {
-  test('pilote les comptes et expose la trace administrative', async ({ page }) => {
+  test('pilote les comptes et expose la trace administrative', async ({ page, browser, baseURL }) => {
     await page.goto('/connexion');
     await page.getByLabel('Email').fill('admin@fodip.local');
     await page.getByLabel('Mot de passe').fill(PASSWORD);
@@ -56,6 +56,26 @@ test.describe('Espace Administration institutionnel', () => {
       await pmeRole.uncheck();
       await expect(enterprise).toHaveValue('');
       await expect(enterprise).toBeDisabled();
+
+      // Désactiver un compte coupe sa session déjà ouverte, sans attendre son expiration.
+      const revoked = await browser.newContext({ baseURL });
+      try {
+        const session = await revoked.newPage();
+        await session.goto('/connexion');
+        await session.getByLabel('Email').fill(email);
+        await session.getByLabel('Mot de passe').fill('Qualification2026!');
+        await session.getByRole('button', { name: 'Se connecter' }).click();
+        await expect(session).toHaveURL(/\/direction\/tableau-de-bord$/);
+        await expect(session.getByRole('heading', { level: 1 }).first()).toBeVisible();
+
+        const disabled = await page.request.patch(`/api/administration/users/${user.id}`, { data: { actif: false } });
+        expect(disabled.ok(), await disabled.text()).toBeTruthy();
+        expect((await session.request.get('/api/direction/dashboard')).status()).toBe(401);
+        await session.goto('/direction/financements');
+        await expect(session).toHaveURL(/\/connexion\?reason=session-expired$/, { timeout: 15_000 });
+      } finally {
+        await revoked.close();
+      }
 
       await page.goto('/administration/journal');
       await page.getByLabel('Action', { exact: true }).selectOption('CREATE_USER');

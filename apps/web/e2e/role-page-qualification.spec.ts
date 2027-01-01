@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 
 type PortalId = 'entrepreneur' | 'agent' | 'comite' | 'direction' | 'administration' | 'auditeur' | 'partenaire';
@@ -142,6 +143,49 @@ const ROLE_CASES: RoleCase[] = [
   },
 ];
 
+// Lecture API par rôle, d'après les permissions accordées par les migrations SQL. SUPER_ADMIN reçoit
+// toutes les permissions et n'est donc pas un témoin de refus.
+const ANY_ID = '00000000-0000-4000-8000-000000000000';
+const API_READS: Record<string, string[]> = {
+  '/api/administration/users': [],
+  '/api/administration/summary': [],
+  '/api/administration/roles': [],
+  '/api/agent/dossiers': ['AGENT_FODIP', 'ANALYSTE', 'COMITE_FINANCEMENT', 'DIRECTION_FODIP'],
+  '/api/comite/dossiers': ['AGENT_FODIP', 'COMITE_FINANCEMENT'],
+  '/api/auditeur/journal': ['AUDITEUR', 'DIRECTION_FODIP'],
+  '/api/direction/dashboard': ['ANALYSTE', 'DIRECTION_FODIP'],
+  '/api/direction/financements': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
+  '/api/direction/financements/eligibles': ['DIRECTION_FODIP'],
+  '/api/direction/programmes': ['DIRECTION_FODIP'],
+  '/api/direction/rapprochements': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
+  '/api/partenaire/financements': ['PARTENAIRE_BANCAIRE'],
+  '/api/partenaire/operations': ['PARTENAIRE_BANCAIRE'],
+  '/api/pme/dossiers': ['PME'],
+  '/api/pme/entreprise': ['PME'],
+  '/api/programme-proposals': ['AGENT_FODIP', 'ANALYSTE', 'DIRECTION_FODIP'],
+};
+// Actions sensibles : seuls les refus sont exécutés, avec un identifiant inexistant.
+const API_WRITES: Record<string, string[]> = {
+  '/api/administration/users': [],
+  [`/api/agent/dossiers/${ANY_ID}/review`]: ['AGENT_FODIP'],
+  [`/api/comite/dossiers/${ANY_ID}/decision`]: ['COMITE_FINANCEMENT'],
+  [`/api/direction/financements/applications/${ANY_ID}`]: ['DIRECTION_FODIP'],
+  [`/api/direction/financements/${ANY_ID}/decaissements`]: ['DIRECTION_FODIP'],
+  [`/api/direction/financements/${ANY_ID}/remboursements`]: ['DIRECTION_FODIP'],
+  '/api/direction/rapprochements': ['DIRECTION_FODIP'],
+  [`/api/partenaire/financements/${ANY_ID}/decaissements`]: ['PARTENAIRE_BANCAIRE'],
+};
+
+const HOME_API: Record<PortalId, string> = {
+  administration: '**/api/administration/summary*',
+  agent: '**/api/agent/dossiers/summary*',
+  auditeur: '**/api/auditeur/**',
+  comite: '**/api/comite/dossiers/summary*',
+  direction: '**/api/direction/dashboard*',
+  entrepreneur: '**/api/pme/**',
+  partenaire: '**/api/partenaire/dashboard*',
+};
+
 function discoverPageRoutes(directory: string, relative = ''): string[] {
   const routes: string[] = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -226,12 +270,78 @@ async function expectAccountPageVisuals(page: Page, routeLabel: string) {
   ).toBeLessThanOrEqual(visual.viewportWidth + 1);
 }
 
+async function expectAccessible(page: Page, routeLabel: string) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  const serious = violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => `${violation.id}: ${violation.nodes.slice(0, 4).map((node) => `${node.target.join(' ')} (${node.any[0]?.message ?? node.failureSummary ?? ''})`).join(' | ')}`);
+  expect.soft(serious, `${routeLabel} must not expose serious WCAG violations`).toEqual([]);
+}
+
+async function expectApiBoundaries(page: Page, role: string) {
+  for (const [endpoint, allowed] of Object.entries(API_READS)) {
+    const status = (await page.request.get(endpoint)).status();
+    expect.soft(status, `GET ${endpoint} as ${role}`).toBe(allowed.includes(role) ? 200 : 403);
+  }
+  for (const [endpoint, allowed] of Object.entries(API_WRITES)) {
+    if (allowed.includes(role)) continue;
+    const status = (await page.request.post(endpoint, { data: {} })).status();
+    expect.soft(status, `POST ${endpoint} as ${role}`).toBe(403);
+  }
+}
+
+async function expectAuditJourney(page: Page) {
+  await page.goto('/auditeur/tableau-de-bord');
+  const portfolio = page.getByRole('table', { name: 'Portefeuille de financements audité' });
+  const journal = page.getByRole('table', { name: 'Journal d’audit de la plateforme' });
+  await expect(portfolio.getByRole('link', { name: 'Voir le dossier' }).first()).toBeVisible();
+
+  // Saisir un filtre ne lance aucune requête avant « Appliquer le filtre ».
+  const requests: string[] = [];
+  page.on('request', (request) => { if (request.url().includes('/api/auditeur/')) requests.push(request.url()); });
+  await page.getByLabel('Action', { exact: true }).fill('ACTION_INEXISTANTE');
+  await page.waitForTimeout(500);
+  expect(requests, 'Typing must not query the journal').toEqual([]);
+  await page.getByRole('button', { name: 'Appliquer le filtre' }).click();
+  await expect(page.getByText('Aucune trace d’audit ne correspond aux critères.').first()).toBeVisible();
+
+  // « Jusqu'au » inclut toute la journée choisie : les connexions du jour restent visibles.
+  await page.getByLabel('Action', { exact: true }).fill('');
+  await page.getByLabel('Jusqu’au').fill(new Date().toISOString().slice(0, 10));
+  await page.getByLabel('Depuis le').fill(new Date().toISOString().slice(0, 10));
+  await page.getByRole('button', { name: 'Appliquer le filtre' }).click();
+  await expect(journal.getByRole('row').nth(1)).toBeVisible();
+
+  await portfolio.getByRole('link', { name: 'Voir le dossier' }).first().click();
+  await expect(page).toHaveURL(/\/auditeur\/dossiers\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('heading', { name: 'Preuve chronologique' })).toBeVisible();
+  await expect(page.locator('main form'), 'The auditor must stay read-only').toHaveCount(0);
+  await page.goto('/auditeur/tableau-de-bord');
+  await portfolio.getByRole('link', { name: 'Voir le détail' }).first().click();
+  await expect(page).toHaveURL(/\/auditeur\/financements\/[0-9a-f-]{36}$/);
+  await expectAccountPageVisuals(page, '/auditeur/financements/[id]');
+  await expect(page.locator('main form'), 'The auditor must stay read-only').toHaveCount(0);
+}
+
+// Panne simulée de l'API d'accueil : seul l'affichage de l'erreur est vérifié ici.
+async function expectVisibleFailure(page: Page, roleCase: RoleCase) {
+  const pattern = HOME_API[roleCase.portal];
+  const message = 'Service momentanément indisponible (panne simulée)';
+  await page.route(pattern, (route) => route.fulfill({ status: 503, json: { message } }));
+  await page.goto(roleCase.home);
+  await expect(page.getByText(message).first(), `${roleCase.home} must explain the failure`).toBeVisible();
+  await page.unroute(pattern);
+}
+
 async function expectHealthyPage(page: Page, route: RouteCase, apiErrors: string[]) {
   const before = apiErrors.length;
   await page.goto(route.sample);
   await expect(page).toHaveURL(pathPattern(route.expected ?? route.sample));
 
   await expectAccountPageVisuals(page, route.sample);
+  await expectAccessible(page, route.sample);
 
   expect(apiErrors.slice(before), `${route.sample} returned failing API responses`).toEqual([]);
 }
@@ -304,9 +414,19 @@ test.describe('Exhaustive route and role qualification', () => {
     }
   });
 
+  test('every protected API rejects a request without a session', async ({ request }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'The API guard is engine- and viewport-independent.');
+    for (const endpoint of Object.keys(API_READS)) {
+      expect.soft((await request.get(endpoint)).status(), `GET ${endpoint}`).toBe(401);
+    }
+    for (const endpoint of Object.keys(API_WRITES)) {
+      expect.soft((await request.post(endpoint, { data: {} })).status(), `POST ${endpoint}`).toBe(401);
+    }
+  });
+
   for (const roleCase of ROLE_CASES) {
     test(`${roleCase.role} reaches its authorized pages, shared account pages and is rejected by a forbidden portal`, async ({ page }, testInfo) => {
-      test.setTimeout(120_000);
+      test.setTimeout(180_000);
 
       await login(page, roleCase);
       await expectShellPrivacy(page, roleCase);
@@ -359,6 +479,13 @@ test.describe('Exhaustive route and role qualification', () => {
 
       await page.goto(roleCase.forbidden);
       await expect(page, `${roleCase.role} must be redirected away from ${roleCase.forbidden}`).toHaveURL(pathPattern(roleCase.home));
+
+      // Indépendant du moteur et de la taille d'écran : une seule exécution suffit.
+      if (testInfo.project.name === 'chromium') {
+        if (roleCase.role !== 'SUPER_ADMIN') await expectApiBoundaries(page, roleCase.role);
+        if (roleCase.role === 'AUDITEUR') await expectAuditJourney(page);
+      }
+      await expectVisibleFailure(page, roleCase);
     });
   }
 });
