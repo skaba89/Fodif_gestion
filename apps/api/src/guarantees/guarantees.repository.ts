@@ -20,6 +20,16 @@ const APPROVED = `FROM dossiers_financement dossier
   ) decision ON decision.decision = 'APPROUVE' AND decision.montant_approuve > 0
   WHERE dossier.statut = 'APPROUVE' AND NOT EXISTS (SELECT 1 FROM financements WHERE dossier_id = dossier.id)`;
 
+const CLAIMS = `COALESCE((SELECT jsonb_agg(jsonb_build_object(
+    'id', appel.id, 'referenceBanque', appel.reference_banque, 'dateDefaut', appel.date_defaut::TEXT, 'statut', appel.statut,
+    'montantReclame', appel.montant_reclame::TEXT, 'montantAccepte', appel.montant_accepte::TEXT,
+    'motif', appel.motif, 'motifDecision', appel.motif_decision,
+    'operations', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+      'id', operation.id, 'type', operation.type_operation, 'montant', operation.montant::TEXT, 'reference', operation.reference,
+      'dateOperation', operation.date_operation::TEXT, 'statut', operation.statut) ORDER BY operation.saisie_at)
+      FROM garantie_operations operation WHERE operation.appel_id = appel.id), '[]'::jsonb)) ORDER BY appel.declare_at)
+  FROM garantie_appels appel WHERE appel.garantie_id = garantie.id), '[]'::jsonb) AS appels`;
+
 @Injectable()
 export class GuaranteesRepository {
   constructor(private readonly db: DatabaseService) {}
@@ -34,6 +44,7 @@ export class GuaranteesRepository {
           garantie.montant_garanti AS "montantGaranti", garantie.montant_prime AS "montantPrime",
           garantie.source_reference AS "sourceReference", garantie.date_effet::TEXT AS "dateEffet",
           garantie.date_echeance::TEXT AS "dateEcheance",
+          ${CLAIMS},
           garantie.date_echeance < CURRENT_DATE AND garantie.statut = 'ENGAGEE' AS echue,
           maker.email AS "proposeePar", checker.email AS "decideePar", garantie.motif_decision AS "motifDecision",
           requester.email AS "liberationDemandeePar", garantie.liberation_motif AS "liberationMotif",
@@ -62,6 +73,27 @@ export class GuaranteesRepository {
         FROM garanties`),
     ]);
     return { items: items.rows, dossiers: applications.rows, banques: banks.rows, synthese: totals.rows[0] };
+  }
+
+  /** A partner bank only sees its own guarantees, without the FODIP accounts that handled them. */
+  async listForBank(bankId: string) {
+    const items = await this.db.query(`
+      SELECT garantie.id, garantie.numero_garantie AS "numeroGarantie", garantie.statut,
+        dossier.numero_dossier AS "numeroDossier", entreprise.raison_sociale AS "raisonSociale",
+        programme.nom AS programme, banque.raison_sociale AS banque,
+        garantie.montant_pret AS "montantPret", garantie.quotite_pct AS "quotitePct",
+        garantie.montant_garanti AS "montantGaranti", garantie.montant_prime AS "montantPrime",
+        garantie.source_reference AS "sourceReference", garantie.date_effet::TEXT AS "dateEffet",
+        garantie.date_echeance::TEXT AS "dateEcheance", ${CLAIMS},
+        garantie.date_echeance < CURRENT_DATE AND garantie.statut = 'ENGAGEE' AS echue
+      FROM garanties garantie
+      JOIN dossiers_financement dossier ON dossier.id = garantie.dossier_id
+      JOIN programmes_fodip programme ON programme.id = garantie.programme_id
+      JOIN entreprises entreprise ON entreprise.id = garantie.entreprise_id
+      JOIN partenaires_bancaires banque ON banque.id = garantie.partenaire_bancaire_id
+      WHERE garantie.partenaire_bancaire_id = $1 AND garantie.statut NOT IN ('PROPOSEE', 'REFUSEE')
+      ORDER BY garantie.proposee_at DESC LIMIT 200`, [bankId]);
+    return { items: items.rows };
   }
 
   async propose(actorId: string, dto: ProposeGuaranteeDto) {
@@ -134,6 +166,14 @@ export class GuaranteesRepository {
   async requestRelease(actorId: string, id: string, motif: string) {
     await this.db.transaction(async (client) => {
       await this.lock(client, id, 'ENGAGEE', 'Seule une garantie engagée peut être libérée');
+      const pending = await client.query(`
+        SELECT 1 FROM garantie_appels appel WHERE appel.garantie_id = $1 AND (
+          appel.statut = 'DECLARE'
+          OR EXISTS (SELECT 1 FROM garantie_operations WHERE appel_id = appel.id AND statut = 'A_VALIDER')
+          OR appel.montant_accepte > (SELECT COALESCE(SUM(montant), 0) FROM garantie_operations
+            WHERE appel_id = appel.id AND type_operation = 'INDEMNISATION' AND statut = 'VALIDEE')
+        ) LIMIT 1`, [id]);
+      if (pending.rows[0]) throw new ConflictException('Un appel est à décider, à contrôler ou à indemniser avant la libération');
       await client.query(
         `UPDATE garanties SET statut = 'LIBERATION_DEMANDEE', liberation_demandee_par = $2, liberation_motif = $3 WHERE id = $1`, [id, actorId, motif],
       );

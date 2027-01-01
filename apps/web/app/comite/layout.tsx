@@ -6,6 +6,7 @@ const navItems = [
   { label: 'Ordre du jour', href: '/comite/dossiers?vue=ORDRE_DU_JOUR' },
   { label: 'Historique', href: '/comite/dossiers?vue=HISTORIQUE' },
   { label: 'Programmes', href: '/comite/programmes' },
+  { label: 'Garanties', href: '/comite/garanties' },
   { label: 'Notifications', href: '/notifications' },
   { label: 'Mes données', href: '/mes-donnees' },
 ];

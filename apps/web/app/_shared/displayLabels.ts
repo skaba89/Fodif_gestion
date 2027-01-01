@@ -56,6 +56,11 @@ const CODE_LABELS: Record<string, string> = {
   REFUSEE: 'Refusée',
   LIBERATION_DEMANDEE: 'Libération demandée',
   LIBEREE: 'Libérée',
+  DECLARE: 'À décider',
+  ACCEPTE: 'Accepté',
+  A_VALIDER: 'À valider',
+  INDEMNISATION: 'Indemnisation',
+  RECOUVREMENT: 'Recouvrement',
   DECAISSEMENT: 'Décaissement',
   REMBOURSEMENT: 'Remboursement',
 };

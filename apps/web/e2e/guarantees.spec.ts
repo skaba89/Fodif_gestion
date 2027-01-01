@@ -1,0 +1,70 @@
+import { expect, type Page, test } from '@playwright/test';
+
+/** Synthetic guarantee of seed 006. Qualification accounts only, one login each. */
+async function login(page: Page, email: string, home: RegExp) {
+  await page.goto('/connexion');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Mot de passe').fill('FodipDemo2026!');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page).toHaveURL(home);
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+}
+
+test('a bank claims a guarantee, then the Direction decides it and needs a second person to go further', async ({ page, browser, baseURL }) => {
+  test.setTimeout(90_000);
+  const reference = `APPEL-${Date.now()}`;
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+
+  const bank = await browser.newContext({ baseURL });
+  try {
+    const bankPage = await bank.newPage();
+    await login(bankPage, 'qualification-partenaire@fodip.local', /\/partenaire\/tableau-de-bord$/);
+    await bankPage.goto('/partenaire/garanties');
+    const guarantee = bankPage.getByTestId('guarantee').filter({ hasText: 'GAR-DEMO-000001' });
+    await expect(guarantee).toBeVisible();
+    await expect(guarantee.getByRole('button', { name: /libération/ })).toHaveCount(0);
+    await guarantee.getByText('Déclarer un appel en garantie').click();
+    await guarantee.getByLabel('Référence de la banque').fill(reference);
+    await guarantee.getByLabel('Date du défaut').fill(yesterday);
+    await guarantee.getByLabel('Montant réclamé (GNF)').fill('1000000.50');
+    await guarantee.getByLabel('Motif de l’appel').fill('Défaut synthétique');
+    await guarantee.getByRole('button', { name: 'Déclarer l’appel' }).click();
+    await expect(guarantee.getByTestId('guarantee-claim').filter({ hasText: reference })).toContainText('À décider');
+  } finally {
+    await bank.close();
+  }
+
+  await login(page, 'qualification-direction@fodip.local', /\/direction\/tableau-de-bord$/);
+  await page.goto('/direction/garanties');
+  const claim = page.getByTestId('guarantee-claim').filter({ hasText: reference });
+  await claim.getByLabel('Montant accepté (GNF)').fill('600000.25');
+  await claim.getByLabel('Motif de la décision').fill('Part justifiée');
+  await claim.getByRole('button', { name: 'Accepter l’appel' }).click();
+  await expect(claim).toContainText('Accepté');
+
+  await claim.getByText('Enregistrer une indemnité ou un recouvrement').click();
+  await claim.getByLabel('Montant de l’opération (GNF)').fill('600000.25');
+  await claim.getByLabel('Date de l’opération').fill(yesterday);
+  await claim.getByLabel('Référence de l’opération').fill(`IND-${reference}`);
+  await claim.getByRole('button', { name: 'Enregistrer l’opération' }).click();
+  await claim.getByRole('button', { name: `Valider l’opération IND-${reference}` }).click();
+  await expect(page.getByText('La validation doit être réalisée par un second acteur Direction')).toBeVisible();
+
+  // A new guarantee: its author cannot engage it, but can withdraw it.
+  const source = `Convention ${reference}`;
+  await page.getByLabel('Dossier approuvé').selectOption('60000000-0000-4000-8000-000000000092');
+  await page.getByLabel('Banque prêteuse').selectOption({ index: 1 });
+  await page.getByLabel('Montant du prêt (GNF)').fill('99999999.99');
+  await page.getByLabel('Quotité garantie (%)').fill('33.33');
+  await page.getByLabel('Convention ou décision source').fill(source);
+  await page.getByLabel('Date d’effet').fill('2027-01-01');
+  await page.getByLabel('Échéance').fill('2028-01-01');
+  await page.getByRole('button', { name: 'Proposer la garantie' }).click();
+  const proposal = page.getByTestId('guarantee').filter({ hasText: source });
+  await expect(proposal).toContainText('Proposée');
+  await proposal.getByLabel(/^Motif/).fill('Essai synthétique');
+  await proposal.getByRole('button', { name: /^Engager/ }).click();
+  await expect(page.getByText('L’engagement doit être décidé par un second acteur Direction')).toBeVisible();
+  await proposal.getByRole('button', { name: /^Refuser/ }).click();
+  await expect(proposal).toContainText('Refusée');
+});
