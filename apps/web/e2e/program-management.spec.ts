@@ -14,17 +14,6 @@ async function login(page: import('@playwright/test').Page, email: string, expec
 }
 
 test.describe('Programmes FODIP — catalogue et administration institutionnelle', () => {
-  test('Direction sees the management lifecycle while existing active programmes stay available', async ({ page }) => {
-    await login(page, 'direction@fodip.local', /\/direction\/tableau-de-bord$/);
-    await page.goto('/direction/programmes');
-
-    await expect(page.getByRole('heading', { name: 'Programmes FODIP' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Créer un programme' })).toBeVisible();
-    await expect(page.getByLabel('Code')).toBeVisible();
-    await expect(page.getByText('CROISSANCE-PME')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Ouvrir le programme' }).first()).toBeVisible();
-  });
-
   test('Agent can consult the catalogue and prepare a governed proposal but cannot call management endpoints', async ({ page }) => {
     await login(page, 'agent@fodip.local', /\/agent\/tableau-de-bord$/);
     await page.goto('/agent/programmes');
@@ -58,11 +47,19 @@ test.describe('Programmes FODIP — catalogue et administration institutionnelle
     await expect(page.getByRole('link', { name: 'Créer une demande' })).toBeVisible();
   });
 
-  test('Direction qualifies a product and a second Direction account validates its bank line', async ({ page, browser, baseURL }, testInfo) => {
+  // One Direction session covers both the management screen and the bank line: a second login per
+  // project exceeded the real limit of 5 logins per account and per minute (HTTP 429 on Pixel 7).
+  test('Direction manages programmes, qualifies a product and a second Direction account validates its bank line', async ({ page, browser, baseURL }, testInfo) => {
     test.setTimeout(90_000);
     const code = `LIGNE-${testInfo.project.name.replace(/[^A-Za-z0-9]/g, '').toUpperCase()}-${Date.now()}`;
     await login(page, 'direction@fodip.local', /\/direction\/tableau-de-bord$/);
     await page.goto('/direction/programmes');
+
+    await expect(page.getByRole('heading', { name: 'Programmes FODIP' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Créer un programme' })).toBeVisible();
+    await expect(page.getByText('CROISSANCE-PME')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ouvrir le programme' }).first()).toBeVisible();
+
     await page.getByLabel('Code').fill(code);
     await page.getByLabel('Nom', { exact: true }).fill(`Programme ${code}`);
     await page.getByLabel('Produit financier').selectOption('GARANTIE');
