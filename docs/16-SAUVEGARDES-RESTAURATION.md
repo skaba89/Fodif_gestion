@@ -20,7 +20,7 @@ C6 recouvre deux choses distinctes :
 
 ## Le mécanisme
 
-Trois scripts, tous exécutés à travers le conteneur `postgres:16.10-alpine` de
+Trois scripts pour la base, tous exécutés à travers le conteneur `postgres:16.10-alpine` de
 `docker-compose.yml` (mêmes outils client que le serveur — exactement le principe déjà appliqué
 par les conteneurs `migrations`/`seed`, qui n'installent pas non plus `psql` sur l'hôte) :
 
@@ -33,14 +33,17 @@ par les conteneurs `migrations`/`seed`, qui n'installent pas non plus `psql` sur
   s'exécuter sans `--force`, pour ne pas écraser des données réelles par erreur. `--target-db`
   restaure dans une autre base (typiquement une base « scratch » jetable) pour vérifier une
   sauvegarde sans toucher à la base réelle.
-- **`scripts/test-backup-restore.sh`** — la preuve que la restauration fonctionne, pas seulement
-  que la sauvegarde s'exécute : sauvegarde la base réelle, restaure la sauvegarde dans une base
-  jetable (`fodip_restore_test`), puis compare le nombre de lignes de chaque table entre
-  l'originale et la copie restaurée. Échoue si un seul écart apparaît. Exécuté automatiquement à
-  chaque exécution de la CI (`.github/workflows/ci.yml`, juste après le test de fumée Docker
-  existant) contre une vraie instance PostgreSQL — une régression réelle du mécanisme de
-  sauvegarde/restauration casse la CI, elle ne resterait pas silencieuse jusqu'à une tentative de
-  reprise après sinistre réelle.
+- **`scripts/test-backup-restore.sh`** — la preuve que la restauration fonctionne. Mis à jour le 2027-01-01 : il ne
+  compare plus seulement le nombre de lignes, mais le contenu (empreinte de chaque table, sommes exactes, règles, index,
+  vues, déclencheurs, séquences) et les fichiers du stockage, puis démarre l'API sur la copie. Il vérifie aussi qu'il
+  sait échouer : valeur altérée, fichier perdu, archive tronquée. Exécuté à chaque CI.
+- **`apps/api/scripts/object-storage.js`** — inventaire, sauvegarde, restauration et contrôle des fichiers (documents et
+  photos de visite) face aux références en base. Il tourne dans l'image de l'API, qui contient déjà le client S3.
+
+Depuis le 2027-01-01, `backup-postgres.sh` écrit une empreinte `.sha256` à côté de l'archive. `restore-postgres.sh` refuse
+une archive qui ne lui correspond pas, et restaure en une seule transaction : un échec laisse la cible inchangée.
+
+Procédures complètes, retour arrière, pannes, durées mesurées et limites : `docs/63-RUNBOOK-SAUVEGARDE-ROLLBACK.md`.
 
 ## Utilisation manuelle
 
@@ -54,7 +57,7 @@ bash scripts/backup-postgres.sh
 # Vérifier qu'une sauvegarde se restaure (sans toucher à la base réelle)
 bash scripts/restore-postgres.sh backups/fodip-20260902T140000Z.dump --target-db fodip_verif --force
 
-# Restauration réelle (reprise après sinistre - écrase la base en cours) :
+# Restauration réelle (écrase la base en cours ; préférer la restauration à côté de docs/63) :
 bash scripts/restore-postgres.sh backups/fodip-20260902T140000Z.dump --force
 ```
 
@@ -66,5 +69,5 @@ bash scripts/restore-postgres.sh backups/fodip-20260902T140000Z.dump --force
   restent sur la machine qui les a produites ; une politique de rétention (combien de sauvegardes
   garder, pendant combien de temps) et une réplication vers un stockage durable distinct de la
   base elle-même (S3/R2, un autre datacenter, ...) sont à définir avec l'hébergement cible.
-- **Objectifs RPO/RTO formels** : à documenter une fois la fréquence de sauvegarde et le temps de
-  restauration réel sur l'infrastructure cible connus.
+- **Objectifs RPO/RTO formels** : à fixer par l'institution (DEC-003). Des durées sont mesurées sur une plateforme
+  jetable dans `docs/63` ; elles ne valent pas pour l'infrastructure cible.
