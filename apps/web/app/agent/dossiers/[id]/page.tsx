@@ -8,6 +8,7 @@ import Skeleton from '../../../_shared/Skeleton';
 import { DossierStatusBadge, GenericStatusBadge, RiskBadge } from '../../../_shared/StatusBadge';
 import { humanizeCode } from '../../../_shared/displayLabels';
 import { dossierStatusLabel } from '../../../_shared/dossierStatus';
+import CashFlowPanel from './CashFlowPanel';
 import DocumentAnalysis from './DocumentAnalysis';
 import portal from '../../../entrepreneur/portal.module.css';
 import workspace from '../../InstructionWorkspace.module.css';
@@ -213,6 +214,8 @@ export default function AgentDossierPage({ params }: { params: Promise<{ id: str
             {dossier.documents.length === 0 ? <p className={portal.lead}>Aucun document déposé.</p> : null}
           </div>
         </section>
+
+        <CashFlowPanel dossierId={dossier.id} />
 
         <section className={workspace.panel} aria-labelledby="history-title">
           <div className={workspace.panelHeader}><div><h2 id="history-title">Journal d’instruction</h2><p>Chaque changement reste horodaté et lisible pour l’audit.</p></div></div>

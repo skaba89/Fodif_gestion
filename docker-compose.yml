@@ -123,6 +123,8 @@ services:
       # Set CLAMAV_HOST=clamav (with the `antivirus` profile enabled below) to scan real uploads.
       CLAMAV_HOST: ${CLAMAV_HOST:-}
       CLAMAV_PORT: ${CLAMAV_PORT:-3310}
+      # Invented figures for the local demo. No real Kora Finance connector exists (docs/50).
+      KORA_CONNECTOR: ${KORA_CONNECTOR:-synthetic}
     ports:
       - "${API_PORT:-4000}:4000"
     # Axe E7 (docs/14-ROADMAP-SAAS-PREMIUM.md) - no `healthcheck:` override here on purpose: the
