@@ -51,6 +51,11 @@ const CODE_LABELS: Record<string, string> = {
   CREDIT: 'Crédit',
   A_RAPPROCHER: 'À rapprocher',
   RAPPROCHE: 'Rapproché',
+  PROPOSEE: 'Proposée',
+  ENGAGEE: 'Engagée',
+  REFUSEE: 'Refusée',
+  LIBERATION_DEMANDEE: 'Libération demandée',
+  LIBEREE: 'Libérée',
   DECAISSEMENT: 'Décaissement',
   REMBOURSEMENT: 'Remboursement',
 };

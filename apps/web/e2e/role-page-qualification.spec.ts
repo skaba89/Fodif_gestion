@@ -80,6 +80,7 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
       source: '/direction/financements/[id]',
       sample: '/direction/financements/80000000-0000-4000-8000-000000000001',
     },
+    { source: '/direction/garanties', sample: '/direction/garanties' },
     { source: '/direction/programmes', sample: '/direction/programmes' },
     { source: '/direction/rapprochements', sample: '/direction/rapprochements' },
     { source: '/direction/tableau-de-bord', sample: '/direction/tableau-de-bord' },
@@ -156,6 +157,7 @@ const API_READS: Record<string, string[]> = {
   '/api/direction/dashboard': ['ANALYSTE', 'DIRECTION_FODIP'],
   '/api/direction/financements': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
   '/api/direction/financements/eligibles': ['DIRECTION_FODIP'],
+  '/api/direction/garanties': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
   '/api/direction/programmes': ['DIRECTION_FODIP'],
   '/api/direction/rapprochements': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
   '/api/direction/rapprochements/imports': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
@@ -173,6 +175,8 @@ const API_WRITES: Record<string, string[]> = {
   [`/api/direction/financements/applications/${ANY_ID}`]: ['DIRECTION_FODIP'],
   [`/api/direction/financements/${ANY_ID}/decaissements`]: ['DIRECTION_FODIP'],
   [`/api/direction/financements/${ANY_ID}/remboursements`]: ['DIRECTION_FODIP'],
+  '/api/direction/garanties': ['DIRECTION_FODIP'],
+  [`/api/direction/garanties/${ANY_ID}/engage`]: ['DIRECTION_FODIP'],
   '/api/direction/rapprochements': ['DIRECTION_FODIP'],
   '/api/direction/rapprochements/imports': ['DIRECTION_FODIP'],
   [`/api/direction/rapprochements/imports/${ANY_ID}/integrate`]: ['DIRECTION_FODIP'],
@@ -237,7 +241,7 @@ async function expectAccountPageVisuals(page: Page, routeLabel: string) {
   await expect(headings.first()).toBeVisible();
   await expect(headings, `${routeLabel} must expose one clear page title`).toHaveCount(1);
 
-  const visual = await headings.first().evaluate((heading) => {
+  const measure = () => headings.first().evaluate((heading) => {
     const style = window.getComputedStyle(heading);
     const main = heading.closest('main');
     return {
@@ -260,7 +264,12 @@ async function expectAccountPageVisuals(page: Page, routeLabel: string) {
     };
   });
 
-  expect(visual.fontSize, `${routeLabel} H1 was replaced while being measured`).toBeGreaterThan(0);
+  // A title replaced during the measurement is detached and has no size: measure its replacement.
+  let visual = await measure();
+  await expect(async () => {
+    if (!(visual.fontSize > 0)) visual = await measure();
+    expect(visual.fontSize, `${routeLabel} H1 was replaced while being measured`).toBeGreaterThan(0);
+  }).toPass({ timeout: 10_000 });
   const maxTitleSize = visual.viewportWidth <= 620 ? 34 : 42;
   expect(
     visual.fontSize,

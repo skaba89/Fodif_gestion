@@ -5,6 +5,7 @@ const navItems = [
   { label: 'Cockpit national', href: '/direction/tableau-de-bord' },
   { label: 'Programmes', href: '/direction/programmes' },
   { label: 'Financements', href: '/direction/financements' },
+  { label: 'Garanties', href: '/direction/garanties' },
   { label: 'Rapprochement', href: '/direction/rapprochements' },
   { label: 'Notifications', href: '/notifications' },
   { label: 'Mes données', href: '/mes-donnees' },
