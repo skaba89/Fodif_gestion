@@ -46,6 +46,7 @@ local-data/
 
 # Postgres backups (scripts/backup-postgres.sh, axe C6) - operational output, never committed
 backups/
+load-report/
 
 # Infrastructure state
 .terraform/

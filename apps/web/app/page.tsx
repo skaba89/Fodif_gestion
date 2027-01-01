@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import FodipOfficialBrand from './_shared/FodipOfficialBrand';
+import ProductNotice from './_shared/ProductNotice';
 import ThemeToggle from './_shared/ThemeToggle';
 import styles from './home.module.css';
 
@@ -51,7 +52,7 @@ export default function HomePage() {
 
       <section className={styles.hero} aria-labelledby="home-title">
         <div className={styles.heroCopy}>
-          <p className={styles.eyebrow}>Plateforme nationale de financement des PME</p>
+          <p className={styles.eyebrow}>Plateforme de financement des PME, en qualification</p>
           <h1 id="home-title" className={styles.title}>
             Gérer le cycle de financement d’une PME, du dépôt de la demande au suivi du remboursement.
           </h1>
@@ -158,6 +159,7 @@ export default function HomePage() {
 
       <footer className={styles.footer}>
         FODIP Digital 2030 — Plateforme de gestion, de financement, de suivi et de pilotage des PME accompagnées par le FODIP en Guinée.
+        <br /><ProductNotice />
       </footer>
     </main>
   );

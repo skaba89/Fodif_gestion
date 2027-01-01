@@ -395,6 +395,26 @@ jobs:
         env:
           PLAYWRIGHT_BASE_URL: http://localhost:3000
 
+      # Last, because it fills the disposable database. It fails on errors, not on latency: the
+      # acceptable response times are for the FODIP to decide.
+      - name: Load measurement (synthetic volume, isolated platform)
+        if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
+        run: bash scripts/load-test.sh load-report
+        env:
+          LOAD_TEST_DISPOSABLE: "yes"
+
+      - name: Publish the load measurement
+        if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
+        run: test ! -f load-report/load.md || cat load-report/load.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the load measurement
+        if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: load-report
+          path: load-report/
+          retention-days: 90
+
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

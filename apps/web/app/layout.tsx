@@ -17,7 +17,7 @@ const publicSans = Public_Sans({
 
 export const metadata: Metadata = {
   title: 'FODIP Digital 2030',
-  description: 'Plateforme nationale de financement, suivi et pilotage des PME guinéennes',
+  description: 'Financement, suivi et pilotage des PME guinéennes — produit DSIG Consulting en qualification',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
