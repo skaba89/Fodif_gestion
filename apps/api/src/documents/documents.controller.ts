@@ -19,6 +19,8 @@ import { AuthenticatedUser } from '../auth/auth-user.interface';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { RequireRoles } from '../common/decorators/roles.decorator';
 import { MAX_DOCUMENT_BYTES } from '../document-policy';
+import { DocumentAnalysisService } from './document-analysis.service';
+import { ReviewFieldDto } from './dto/review-field.dto';
 import { UploadDocumentDto } from './dto/upload-document.dto';
 import { VerifyDocumentDto } from './dto/verify-document.dto';
 import { DocumentsService } from './documents.service';
@@ -29,7 +31,7 @@ interface AuthenticatedRequest extends Request { user: AuthenticatedUser }
 @ApiBearerAuth()
 @Controller('documents')
 export class DocumentsController {
-  constructor(private readonly documents: DocumentsService) {}
+  constructor(private readonly documents: DocumentsService, private readonly analyses: DocumentAnalysisService) {}
 
   @Get('applications/:dossierId')
   @RequireRoles('PME')
@@ -107,5 +109,31 @@ export class DocumentsController {
     @Body() dto: VerifyDocumentDto,
   ) {
     return this.documents.verify(request.user, documentId, dto.statut, dto.commentaire);
+  }
+
+  @Get(':documentId/analysis')
+  @RequireRoles('AGENT_FODIP')
+  @RequirePermissions('document.read')
+  analysis(@Req() request: AuthenticatedRequest, @Param('documentId', new ParseUUIDPipe()) documentId: string) {
+    return this.analyses.get(request.user, documentId);
+  }
+
+  @Post(':documentId/analysis')
+  @RequireRoles('AGENT_FODIP')
+  @RequirePermissions('document.verify')
+  requestAnalysis(@Req() request: AuthenticatedRequest, @Param('documentId', new ParseUUIDPipe()) documentId: string) {
+    return this.analyses.request(request.user, documentId);
+  }
+
+  @Post(':documentId/analysis/fields/:fieldId')
+  @RequireRoles('AGENT_FODIP')
+  @RequirePermissions('document.verify')
+  reviewField(
+    @Req() request: AuthenticatedRequest,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+    @Param('fieldId', new ParseUUIDPipe()) fieldId: string,
+    @Body() dto: ReviewFieldDto,
+  ) {
+    return this.analyses.review(request.user, documentId, fieldId, dto);
   }
 }

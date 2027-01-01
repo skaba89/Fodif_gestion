@@ -8,6 +8,7 @@ import Skeleton from '../../../_shared/Skeleton';
 import { DossierStatusBadge, GenericStatusBadge, RiskBadge } from '../../../_shared/StatusBadge';
 import { humanizeCode } from '../../../_shared/displayLabels';
 import { dossierStatusLabel } from '../../../_shared/dossierStatus';
+import DocumentAnalysis from './DocumentAnalysis';
 import portal from '../../../entrepreneur/portal.module.css';
 import workspace from '../../InstructionWorkspace.module.css';
 
@@ -206,6 +207,7 @@ export default function AgentDossierPage({ params }: { params: Promise<{ id: str
                   <Button type="button" onClick={() => verify(document.id, 'VALIDE')} disabled={!online}>Valider</Button>
                   <Button variant="outline" type="button" onClick={() => setPendingVerification(document.id)} disabled={!online}>Complément</Button>
                 </div>
+                <DocumentAnalysis documentId={document.id} name={document.nomFichier} />
               </article>
             ))}
             {dossier.documents.length === 0 ? <p className={portal.lead}>Aucun document déposé.</p> : null}
