@@ -35,12 +35,17 @@
   background: #ffffff;
 }
 
+/* White drawing: it needs its own dark background. */
+.dsigLogo {
+  background: #2a0f55;
+}
+
 .copy {
   min-width: 0;
 }
 
-.copy strong,
-.copy span {
+.copy > strong,
+.copy > span {
   display: block;
 }
 
@@ -54,7 +59,7 @@
   white-space: nowrap;
 }
 
-.copy span {
+.copy > span {
   margin-top: 3px;
   overflow: hidden;
   color: var(--brand-subtitle-color, var(--muted));
@@ -76,7 +81,7 @@
   font-size: 0.84rem;
 }
 
-.compact .copy span {
+.compact .copy > span {
   font-size: 0.64rem;
 }
 
@@ -101,7 +106,7 @@
     font-size: 0.8rem;
   }
 
-  .copy span {
+  .copy > span {
     font-size: 0.62rem;
   }
 }

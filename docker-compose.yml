@@ -158,6 +158,8 @@ services:
       # Defaults to false - a plain `docker compose up` never shows the demo banner; only
       # docker-compose.presentation.yml's override (scripts/demo-presentation.sh) sets it.
       DEMO_MODE: ${DEMO_MODE:-false}
+      # "dsig": neutral DSIG colours and wordmark, without the FODIP logo (docs/64). Anything else: unchanged.
+      BRAND_MODE: ${BRAND_MODE:-fodip}
     ports:
       - "${WEB_PORT:-3000}:3000"
 

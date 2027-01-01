@@ -19,16 +19,20 @@ export default function FodipOfficialBrand({
       <span className={styles.logoFrame} aria-hidden="true">
         <img
           className={styles.logo}
+          data-brand="fodip"
           src={FODIP_OFFICIAL_LOGO_URL}
           alt=""
           loading="eager"
           decoding="async"
           fetchPriority="high"
         />
+        <img data-brand="dsig" className={`${styles.logo} ${styles.dsigLogo}`} src="/brand/dsig-mark.svg" alt="" width={52} height={52} />
       </span>
       <span className={styles.copy}>
-        <strong>FODIP</strong>
-        <span>{subtitle}</span>
+        <strong><span data-brand="fodip">FODIP</span><span data-brand="dsig">DSIG</span></strong>
+        {subtitle.startsWith('FODIP')
+          ? <span><span data-brand="fodip">{subtitle}</span><span data-brand="dsig">Financement des PME</span></span>
+          : <span>{subtitle}</span>}
       </span>
     </span>
   );

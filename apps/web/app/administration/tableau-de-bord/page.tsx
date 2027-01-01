@@ -12,10 +12,10 @@ type Summary = {
   neverLoggedInUsers: number; anonymizedUsers: number; enterprises: number; partnerBanks: number;
 };
 
-const EMPTY: Summary = { totalUsers: 0, activeUsers: 0, inactiveUsers: 0, mfaRequiredUsers: 0, neverLoggedInUsers: 0, anonymizedUsers: 0, enterprises: 0, partnerBanks: 0 };
+const count = (value: number | undefined) => (value === undefined ? null : String(value));
 
 export default function AdministrationDashboardPage() {
-  const [summary, setSummary] = useState(EMPTY);
+  const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -35,18 +35,18 @@ export default function AdministrationDashboardPage() {
     <div className={role.pageHeader}><div>
       <p className={portal.eyebrow}>Gouvernance des accès</p>
       <h1 className={portal.title}>Tableau de bord Administration</h1>
-      <p className={portal.lead}>Pilotez les comptes, les exigences MFA, les organisations rattachées et les actions sensibles à partir des données réelles.</p>
+      <p className={portal.lead}>Pilotez les comptes, les exigences MFA, les organisations rattachées et les actions sensibles de la plateforme.</p>
     </div></div>
     {message ? <div className={portal.notice} role="status">{message}</div> : null}
     <section className={role.kpiGrid} aria-label="Synthèse de l’administration">
-      <KpiCard label="Comptes actifs" value={String(summary.activeUsers)} definition={`${summary.totalUsers} comptes enregistrés au total.`} />
-      <KpiCard label="Comptes inactifs" value={String(summary.inactiveUsers)} definition="Comptes désactivés, sans accès à la plateforme." goodDirection="down" />
-      <KpiCard label="MFA exigé" value={String(summary.mfaRequiredUsers)} definition="Comptes soumis à la double authentification institutionnelle." />
-      <KpiCard label="Jamais connectés" value={String(summary.neverLoggedInUsers)} definition="Comptes actifs dont la première connexion reste à effectuer." goodDirection="down" />
+      <KpiCard label="Comptes actifs" value={count(summary?.activeUsers)} loading={loading} definition={summary ? `${summary.totalUsers} comptes enregistrés au total.` : 'Comptes ayant accès à la plateforme.'} />
+      <KpiCard label="Comptes inactifs" value={count(summary?.inactiveUsers)} loading={loading} definition="Comptes désactivés, sans accès à la plateforme." goodDirection="down" />
+      <KpiCard label="MFA exigé" value={count(summary?.mfaRequiredUsers)} loading={loading} definition="Comptes soumis à la double authentification institutionnelle." />
+      <KpiCard label="Jamais connectés" value={count(summary?.neverLoggedInUsers)} loading={loading} definition="Comptes actifs dont la première connexion reste à effectuer." goodDirection="down" />
     </section>
     <section className={`${role.sectionGrid} ${portal.section}`} aria-label="Actions d’administration">
-      <article className={role.contextCard}><h2>Cycle de vie des comptes</h2><p>{summary.enterprises} PME et {summary.partnerBanks} banques partenaires sont disponibles pour les rattachements.</p><div className={portal.buttonRow}><Link className={portal.primary} href="/administration/utilisateurs">Gérer les utilisateurs</Link><Link className={portal.secondary} href="/administration/recuperation">Récupérer un compte</Link></div></article>
-      <aside className={role.contextCard}><h2>Traçabilité</h2><p>Consultez les créations, modifications, désactivations et réinitialisations enregistrées dans le journal immuable.</p><p><strong>{summary.anonymizedUsers}</strong> compte{summary.anonymizedUsers > 1 ? 's' : ''} anonymisé{summary.anonymizedUsers > 1 ? 's' : ''}.</p><div className={portal.buttonRow}><Link className={portal.secondary} href="/administration/journal">Ouvrir le journal</Link></div></aside>
+      <article className={role.contextCard}><h2>Cycle de vie des comptes</h2>{summary ? <p>{summary.enterprises} PME et {summary.partnerBanks} banques partenaires sont disponibles pour les rattachements.</p> : null}<div className={portal.buttonRow}><Link className={portal.primary} href="/administration/utilisateurs">Gérer les utilisateurs</Link><Link className={portal.secondary} href="/administration/recuperation">Récupérer un compte</Link></div></article>
+      <aside className={role.contextCard}><h2>Traçabilité</h2><p>Consultez les créations, modifications, désactivations et réinitialisations enregistrées dans le journal immuable.</p>{summary ? <p><strong>{summary.anonymizedUsers}</strong> compte{summary.anonymizedUsers > 1 ? 's' : ''} anonymisé{summary.anonymizedUsers > 1 ? 's' : ''}.</p> : null}<div className={portal.buttonRow}><Link className={portal.secondary} href="/administration/journal">Ouvrir le journal</Link></div></aside>
     </section>
   </main>;
 }

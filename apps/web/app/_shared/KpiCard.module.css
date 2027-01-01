@@ -10,7 +10,8 @@
   gap: 11px;
   min-height: 150px;
   padding: 16px;
-  overflow: hidden;
+  /* Amounts shrink with the card, and the definition may extend below it: neither is cut off. */
+  container-type: inline-size;
   border: 1px solid color-mix(in srgb, var(--kpi-line) 86%, transparent);
   border-radius: 12px;
   background: var(--kpi-surface);
@@ -72,7 +73,7 @@
   z-index: 20;
   right: 0;
   top: 27px;
-  width: 235px;
+  width: min(235px, 100cqi);
   padding: 11px 13px;
   border: 1px solid color-mix(in srgb, var(--fodip-ivory) 8%, transparent);
   border-radius: 12px;
@@ -93,8 +94,10 @@
   transform: translateY(0);
 }
 
+/* The unit goes to the next line rather than being cut off. */
 .valueRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 7px;
   margin-top: 2px;
@@ -103,7 +106,7 @@
 .valueRow strong {
   color: var(--kpi-ink);
   font-family: var(--font-display);
-  font-size: var(--kpi-size);
+  font-size: min(var(--kpi-size), 11cqi);
   font-weight: 760;
   letter-spacing: -0.024em;
   line-height: 1;
@@ -146,6 +149,13 @@
 }
 
 .trend,
+.note {
+  margin: 0;
+  color: var(--kpi-muted);
+  font-size: var(--text-body-sm);
+  line-height: 1.4;
+}
+
 .trendMuted {
   display: inline-flex;
   align-items: center;
@@ -176,6 +186,13 @@
 
 .inverse .trendBad {
   color: color-mix(in srgb, var(--fodip-ivory) 84%, var(--danger));
+}
+
+.note {
+  margin: 0;
+  color: var(--kpi-muted);
+  font-size: var(--text-body-sm);
+  line-height: 1.4;
 }
 
 .trendMuted {

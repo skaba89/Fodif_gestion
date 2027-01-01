@@ -25,6 +25,17 @@
   text-transform: uppercase;
 }
 
+/* The banner is fixed above the workspace: leave it its own strip instead of covering the top bar. */
+@media (min-width: 961px) {
+  .demoBanner ~ .workspace {
+    padding-top: 31px;
+  }
+
+  .demoBanner ~ .workspace .topbar {
+    top: 31px;
+  }
+}
+
 .sidebar {
   position: sticky;
   top: 0;
@@ -37,7 +48,7 @@
   padding: 20px 14px 16px;
   overflow-y: auto;
   color: #f6fbf7;
-  background: #103f24;
+  background: var(--primary-800);
   border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 

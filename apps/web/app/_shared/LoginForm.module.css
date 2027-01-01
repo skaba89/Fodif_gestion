@@ -388,7 +388,7 @@
   min-height: 100svh;
   padding: clamp(30px, 4vw, 54px);
   color: #f7fbf8;
-  background: #103f24;
+  background: var(--primary-800);
 }
 
 .missionBrand,

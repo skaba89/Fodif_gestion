@@ -15,6 +15,8 @@ export default function KpiCard({
   detailHref,
   goodDirection = 'up',
   tone = 'default',
+  loading = false,
+  note,
 }: {
   label: string;
   value: string | null;
@@ -24,6 +26,10 @@ export default function KpiCard({
   detailHref?: string;
   goodDirection?: 'up' | 'down';
   tone?: 'default' | 'inverse';
+  /** With a null value: still being read, rather than unavailable. */
+  loading?: boolean;
+  /** Always visible, unlike the definition: what the period applies to, or how the figure is limited. */
+  note?: string;
 }) {
   const trendIsGood = trend?.direction && (trend.direction === goodDirection || trend.direction === 'flat');
   return (
@@ -36,7 +42,7 @@ export default function KpiCard({
         </span>
       </div>
       {value === null ? (
-        <p className={styles.unavailable}>Donnée indisponible</p>
+        <p className={styles.unavailable}>{loading ? 'Chargement…' : 'Donnée indisponible'}</p>
       ) : (
         <div className={styles.valueRow}>
           <strong data-kpi-value>
@@ -46,7 +52,8 @@ export default function KpiCard({
           {unit && <span className={styles.unit}>{unit}</span>}
         </div>
       )}
-      <div className={styles.footRow}>
+      {note ? <p className={styles.note}>{note}</p> : null}
+      {trend !== undefined || detailHref ? <div className={styles.footRow}>
         {trend && trend.direction && trend.deltaPct !== null ? (
           <span className={`${styles.trend} ${trendIsGood ? styles.trendGood : styles.trendBad}`}>
             {trend.direction === 'up' && <TrendUpIcon aria-hidden />}
@@ -54,11 +61,11 @@ export default function KpiCard({
             {trend.direction === 'flat' && <TrendFlatIcon aria-hidden />}
             {trend.deltaPct > 0 ? '+' : ''}{trend.deltaPct} % vs période précédente
           </span>
-        ) : (
+        ) : trend !== undefined ? (
           <span className={styles.trendMuted}>Tendance non disponible</span>
-        )}
+        ) : null}
         {detailHref && <Link href={detailHref} className={styles.detailLink}>Détail</Link>}
-      </div>
+      </div> : null}
     </article>
   );
 }

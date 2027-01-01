@@ -535,3 +535,17 @@
     min-height: auto;
   }
 }
+
+.kpiContract summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.kpiContract ul {
+  margin: 10px 0;
+  padding-left: 20px;
+}
+
+.kpiContract li {
+  margin-bottom: 6px;
+}
