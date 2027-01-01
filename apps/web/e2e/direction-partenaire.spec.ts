@@ -83,13 +83,16 @@ test.describe('Portail Partenaire bancaire', () => {
     await page.getByLabel('Email').fill('partenaire@fodip.local');
     await page.getByLabel('Mot de passe').fill(DEMO_PASSWORD);
     await page.getByRole('button', { name: 'Se connecter' }).click();
-    await expect(page).toHaveURL(/\/partenaire\/financements$/);
+    await expect(page).toHaveURL(/\/partenaire\/tableau-de-bord$/);
 
     // A valid partner session must not remain on a Direction page. The shared session guard and
     // 403 fallback both use the same role registry, so either first response safely returns the
     // account to its canonical partner home without weakening the API's RBAC.
     await page.goto('/direction/tableau-de-bord');
-    await expect(page).toHaveURL(/\/partenaire\/financements$/);
+    await expect(page).toHaveURL(/\/partenaire\/tableau-de-bord$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expectNoSeriousViolations(page);
+    await page.goto('/partenaire/financements');
 
     // The partner portfolio now uses the same ResponsiveTable primitive as Direction. Keep the
     // assertion scoped to the actually visible rendering so this test covers desktop tables and

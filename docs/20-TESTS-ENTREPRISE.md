@@ -52,7 +52,7 @@ rollback transactionnel — ne sont vérifiables qu'avec un vrai moteur SQL.
   machine sans Docker qui tourne.
 - Nouveau script `pnpm --filter @fodip/api test:integration`.
 
-- **`storage.ts`** : le pendant S3 de `database.ts`. Démarre un conteneur `minio/minio` jetable via
+- **`storage.ts`** : le pendant S3 de `database.ts`. Démarre un conteneur MinIO jetable (build public Chainguard, épinglé par empreinte) via
   `@testcontainers/minio` (épinglé à `12.1.0`, même version que `testcontainers`/
   `@testcontainers/postgresql`) — exactement l'image que `docker-compose.yml` épingle pour le
   service `minio`. Construit un vrai `DocumentStorageService` (la classe de production) branché
@@ -274,8 +274,16 @@ lockfile — seul `@testcontainers/minio` est une vraie dépendance commitée), 
 spec.ts` sans passer par `MinioContainer`. Même raisonnement que pour Postgres : mêmes assertions,
 même `DocumentStorageService`/`DocumentsService`/`DocumentsRepository` de production, seule la
 manière d'obtenir un endpoint S3 vide diffère. Le job CI `integration-tests` utilisera le vrai
-`MinioContainer` (l'image `minio/minio` exacte que `docker-compose.yml` épingle) — sa réussite en
+`MinioContainer` (l'image exacte que `docker-compose.yml` épingle) — sa réussite en
 CI reste la vérification de référence.
+
+**Mise à jour du 2026-12-31** : Docker Hub et Quay refusent désormais tous deux l'accès anonyme à
+`minio/minio` (401), ce qui faisait échouer les jobs `integration-tests` et `docker` sur `main`.
+L'image est remplacée par `cgr.dev/chainguard/minio`, épinglée par empreinte. Son dépôt public ne
+propose que l'étiquette mobile `latest` : une montée de version consiste à changer l'empreinte aux
+deux endroits, et `scripts/check-docker.py` refuse qu'ils divergent. L'image tourne sous l'uid
+65532 ; un volume `minio_data` créé avec l'ancienne image doit recevoir une fois
+`chown -R 65532:65532`, ou être recréé s'il ne contient que des données de démonstration.
 
 ## Prochaine étape recommandée
 

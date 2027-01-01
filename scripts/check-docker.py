@@ -23,6 +23,13 @@ else:
     if 'AZURE_' in flattened:
         errors.append('Docker runtime must not depend on Azure variables')
 
+    # The integration suite must exercise the same object store as the Compose stack. The two pins
+    # used to be "kept in sync manually"; a registry outage then has to be fixed in both places.
+    storage_harness = Path('apps/api/test/integration/support/storage.ts')
+    pinned = re.search(r"const MINIO_IMAGE = '([^']+)'", storage_harness.read_text(encoding='utf-8'))
+    if not pinned or pinned.group(1) != services.get('minio', {}).get('image'):
+        errors.append(f'{storage_harness}: MINIO_IMAGE must match the minio image in docker-compose.yml')
+
 for dockerfile in ('apps/api/Dockerfile', 'apps/web/Dockerfile'):
     if not Path(dockerfile).exists():
         errors.append(f'{dockerfile} is missing')
