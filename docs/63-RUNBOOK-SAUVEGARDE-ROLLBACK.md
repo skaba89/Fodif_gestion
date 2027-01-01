@@ -109,7 +109,8 @@ par l'institution (DEC-003).
   n'étant pas accessible. La preuve sur MinIO est celle du job `docker` de la CI.
 - **Remboursement coupé en cours de route** : si la base tombe pendant l'enregistrement, rien n'est écrit, mais la clé
   d'idempotence reste réservée et le même envoi répond 409. Vérifier que le remboursement est absent, puis le saisir
-  à nouveau (nouvelle clé).
+  à nouveau (nouvelle clé). C'est voulu : avant le 2027-01-01, une panne juste après l'écriture libérait la clé, et un
+  renvoi pouvait enregistrer deux fois le même paiement.
 - **Plateforme neuve** : `/health/ready` répond 503 tant que le bucket n'existe pas, et l'API ne le crée qu'au premier
   dépôt. Créer le bucket avant la mise en service.
 - **Dépendance figée** (qui ne répond plus sans couper la connexion) : `/health/ready` ne répond pas au lieu de 503, et
