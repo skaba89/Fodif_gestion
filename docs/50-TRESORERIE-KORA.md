@@ -59,8 +59,7 @@ Aucun adaptateur réel n'est écrit tant que ces points ne sont pas fournis.
 | Texte de consentement et durée de conservation, sauvegardes comprises | FODIP, juridique et protection des données |
 
 Côté application, il faudra alors : un adaptateur, une nouvelle valeur de source en base (donc une migration) et des
-essais sur la recette. Une sauvegarde faite avant un retrait contient encore les totaux. Ces totaux ne figurent pas
-encore dans l'export « Mes données ».
+essais sur la recette. Une sauvegarde faite avant un retrait contient encore les totaux.
 
 ## Preuves au 2027-01-01
 
