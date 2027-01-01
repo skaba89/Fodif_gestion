@@ -57,4 +57,42 @@ test.describe('Programmes FODIP — catalogue et administration institutionnelle
     await expect(page.getByTestId('program-card').first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'Créer une demande' })).toBeVisible();
   });
+
+  test('Direction qualifies a product and a second Direction account validates its bank line', async ({ page, browser, baseURL }, testInfo) => {
+    test.setTimeout(90_000);
+    const code = `LIGNE-${testInfo.project.name.replace(/[^A-Za-z0-9]/g, '').toUpperCase()}-${Date.now()}`;
+    await login(page, 'direction@fodip.local', /\/direction\/tableau-de-bord$/);
+    await page.goto('/direction/programmes');
+    await page.getByLabel('Code').fill(code);
+    await page.getByLabel('Nom', { exact: true }).fill(`Programme ${code}`);
+    await page.getByLabel('Produit financier').selectOption('GARANTIE');
+    await page.getByLabel('Enveloppe (GNF)').fill('1000000');
+    await page.getByRole('button', { name: 'Créer le brouillon V1' }).click();
+
+    const detail = page.getByTestId('program-management-detail');
+    await expect(detail.getByRole('heading', { name: `Programme ${code}` })).toBeVisible();
+    await expect(detail.getByRole('heading', { name: 'Garantie' })).toBeVisible();
+    await detail.getByLabel('Banque partenaire').selectOption({ index: 1 });
+    await detail.getByLabel('Référence de la convention').fill('CONV-E2E');
+    await detail.getByLabel('Source du montant').fill('Donnée de test synthétique');
+    await detail.getByLabel('Montant de la ligne (GNF)').fill('600000');
+    await detail.getByLabel('Début d’effet').fill('2027-01-01');
+    await detail.getByRole('button', { name: 'Ajouter la ligne' }).click();
+    await expect(detail.getByTestId('bank-line')).toContainText('CONV-E2E · Brouillon');
+
+    await detail.getByRole('button', { name: 'Valider la ligne CONV-E2E' }).click();
+    await expect(detail.getByText('La validation doit être réalisée par un second acteur Direction')).toBeVisible();
+
+    const checker = await browser.newContext({ baseURL });
+    try {
+      const second = await checker.newPage();
+      await login(second, 'qualification-direction@fodip.local', /\/direction\/tableau-de-bord$/);
+      await second.goto('/direction/programmes');
+      await second.getByRole('article').filter({ hasText: code }).getByRole('button', { name: 'Ouvrir le programme' }).click();
+      await second.getByRole('button', { name: 'Valider la ligne CONV-E2E' }).click();
+      await expect(second.getByTestId('bank-line')).toContainText('CONV-E2E · Validée');
+    } finally {
+      await checker.close();
+    }
+  });
 });

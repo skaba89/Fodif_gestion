@@ -17,8 +17,10 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { MAX_AMOUNT } from '../../money';
 
 export const PROGRAM_DOCUMENT_TYPES = ['RCCM', 'NIF', 'BUSINESS_PLAN', 'ETATS_FINANCIERS', 'GARANTIE', 'AUTRE'] as const;
+export const PROGRAM_PRODUCT_TYPES = ['PRET_DIRECT', 'GARANTIE', 'COFINANCEMENT', 'ASSISTANCE'] as const;
 export const PROGRAM_LIFECYCLE_STATUSES = ['BROUILLON', 'CLOTURE', 'ARCHIVE'] as const;
 
 export class ProgramDocumentDto {
@@ -145,7 +147,13 @@ export class CreateProgramDto extends ProgramRuleDto {
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(1)
+  @Max(MAX_AMOUNT)
   enveloppeTotale?: number | null;
+
+  @ApiPropertyOptional({ enum: PROGRAM_PRODUCT_TYPES, nullable: true })
+  @IsOptional()
+  @IsIn(PROGRAM_PRODUCT_TYPES)
+  typeProduit?: (typeof PROGRAM_PRODUCT_TYPES)[number] | null;
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
@@ -188,7 +196,13 @@ export class UpdateProgramDto {
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(1)
+  @Max(MAX_AMOUNT)
   enveloppeTotale?: number | null;
+
+  @ApiPropertyOptional({ enum: PROGRAM_PRODUCT_TYPES, nullable: true })
+  @IsOptional()
+  @IsIn(PROGRAM_PRODUCT_TYPES)
+  typeProduit?: (typeof PROGRAM_PRODUCT_TYPES)[number] | null;
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
