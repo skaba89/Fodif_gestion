@@ -8,6 +8,7 @@ import Skeleton from '../../../_shared/Skeleton';
 import { DossierStatusBadge, GenericStatusBadge, RiskBadge } from '../../../_shared/StatusBadge';
 import { humanizeCode } from '../../../_shared/displayLabels';
 import { dossierStatusLabel } from '../../../_shared/dossierStatus';
+import { SCORE_SOURCES } from '../../../../lib/score-sources';
 import CashFlowPanel from './CashFlowPanel';
 import DocumentAnalysis from './DocumentAnalysis';
 import portal from '../../../entrepreneur/portal.module.css';
@@ -23,9 +24,14 @@ type Dossier = {
   dirigeants: Array<{ id: string; nom: string; prenom?: string; fonction?: string }>;
   documents: Document[]; historique: History[]; scores: Array<{ scoreTotal?: string; niveauRisque?: string; recommandation?: string }>;
 };
+type SavedNote = { code: string; scoreObtenu: number | string; commentaire?: string | null; provenance?: string | null; donneeManquante?: boolean };
+type Answer = { scoreObtenu: string; commentaire: string; provenance: string; donneeManquante: boolean };
+const EMPTY_ANSWER: Answer = { scoreObtenu: '', commentaire: '', provenance: '', donneeManquante: false };
 type ScoringContext = {
   modele: { id: string; nom: string; version: number; criteres: Array<{ code: string; libelle: string; categorie?: string; poids: number | string; scoreMax: number | string }> };
-  score: null | { scoreTotal: number | string; niveauRisque: string; recommandation: string; criteres: Array<{ code: string; scoreObtenu: number | string; commentaire?: string }> };
+  score: null | { scoreTotal: number | string; niveauRisque: string; recommandation: string;
+    scoreMin?: number | string | null; scoreMax?: number | string | null; resultatFragile?: boolean | null;
+    calculs?: Array<{ scoreTotal: number | string; niveauRisque: string; modeleVersion: number; calculeAt: string }>; criteres: SavedNote[] };
 };
 
 export default function AgentDossierPage({ params }: { params: Promise<{ id: string }> }) {
@@ -35,7 +41,9 @@ export default function AgentDossierPage({ params }: { params: Promise<{ id: str
   const [commentaire, setCommentaire] = useState('');
   const [message, setMessage] = useState('');
   const [scoring, setScoring] = useState<ScoringContext | null>(null);
-  const [scoreAnswers, setScoreAnswers] = useState<Record<string, { scoreObtenu: string; commentaire: string }>>({});
+  const [scoreAnswers, setScoreAnswers] = useState<Record<string, Answer>>({});
+  const answer = (code: string) => scoreAnswers[code] ?? EMPTY_ANSWER;
+  const setAnswer = (code: string, change: Partial<Answer>) => setScoreAnswers((current) => ({ ...current, [code]: { ...(current[code] ?? EMPTY_ANSWER), ...change } }));
   const [pendingVerification, setPendingVerification] = useState<string | null>(null);
   const [pendingReview, setPendingReview] = useState(false);
   const [online, setOnline] = useState(true);
@@ -50,10 +58,10 @@ export default function AgentDossierPage({ params }: { params: Promise<{ id: str
     if (!scoringResponse.ok) throw new Error(scoringBody?.message ?? 'Chargement du scoring impossible');
     setDossier(body);
     setScoring(scoringBody);
-    const previous = new Map<string, { scoreObtenu: number | string; commentaire?: string }>((scoringBody.score?.criteres ?? []).map((item: { code: string; scoreObtenu: number | string; commentaire?: string }) => [item.code, item]));
+    const previous = new Map<string, SavedNote>((scoringBody.score?.criteres ?? []).map((item: SavedNote) => [item.code, item]));
     setScoreAnswers(Object.fromEntries(scoringBody.modele.criteres.map((criterion: { code: string }) => {
       const saved = previous.get(criterion.code);
-      return [criterion.code, { scoreObtenu: saved ? String(saved.scoreObtenu) : '', commentaire: saved?.commentaire ?? '' }];
+      return [criterion.code, { scoreObtenu: saved ? String(saved.scoreObtenu) : '', commentaire: saved?.commentaire ?? '', provenance: saved?.provenance ?? '', donneeManquante: saved?.donneeManquante ?? false }];
     })));
   }, [id]);
 
@@ -131,8 +139,10 @@ export default function AgentDossierPage({ params }: { params: Promise<{ id: str
     if (!scoring) return;
     const criteres = scoring.modele.criteres.map((criterion) => ({
       code: criterion.code,
-      scoreObtenu: Number(scoreAnswers[criterion.code]?.scoreObtenu),
-      commentaire: scoreAnswers[criterion.code]?.commentaire || undefined,
+      scoreObtenu: Number(answer(criterion.code).scoreObtenu),
+      commentaire: answer(criterion.code).commentaire || undefined,
+      provenance: answer(criterion.code).provenance || undefined,
+      donneeManquante: answer(criterion.code).donneeManquante,
     }));
     const response = await fetch(`/api/agent/scoring/${id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ criteres }) });
     const body = await response.json();
@@ -235,12 +245,18 @@ export default function AgentDossierPage({ params }: { params: Promise<{ id: str
         {scoring ? <section className={workspace.panel} aria-labelledby="scoring-title">
           <div className={workspace.panelHeader}><div><h2 id="scoring-title">Scoring explicable</h2><p>{scoring.modele.nom} · version {scoring.modele.version}</p></div></div>
           {scoring.score ? <div className={workspace.scoreSummary}><strong>{scoring.score.scoreTotal}/100 · {scoring.score.niveauRisque}</strong><RiskBadge level={scoring.score.niveauRisque} /></div> : null}
+          {scoring.score?.criteres.some((item) => item.donneeManquante) ? <p className={portal.lead} data-testid="score-range">Selon les données manquantes, le score irait de {scoring.score.scoreMin} à {scoring.score.scoreMax}.{scoring.score.resultatFragile ? ' Le niveau de risque en dépend.' : ''}</p> : null}
+          {scoring.score?.calculs && scoring.score.calculs.length > 1 ? <details><summary>Calculs précédents ({scoring.score.calculs.length - 1})</summary><ul>{scoring.score.calculs.slice(1).map((item) => <li key={item.calculeAt}>{new Date(item.calculeAt).toLocaleString('fr-FR')} : {item.scoreTotal} ({item.niveauRisque}, modèle v{item.modeleVersion})</li>)}</ul></details> : null}
           <form className={workspace.scoreForm} onSubmit={saveScore}>
             {scoring.modele.criteres.map((criterion) => (
               <div className={workspace.scoreCriterion} key={criterion.code}>
                 <div className={workspace.scoreCriterionMeta}><strong>{criterion.libelle}</strong><span>Poids {criterion.poids}% · max {criterion.scoreMax}</span></div>
-                <input type="number" min="0" max={Number(criterion.scoreMax)} step="0.01" required aria-label={`Note pour ${criterion.libelle}`} value={scoreAnswers[criterion.code]?.scoreObtenu ?? ''} onChange={(event) => setScoreAnswers((current) => ({ ...current, [criterion.code]: { scoreObtenu: event.target.value, commentaire: current[criterion.code]?.commentaire ?? '' } }))} />
-                <textarea maxLength={1000} aria-label={`Justification pour ${criterion.libelle}`} value={scoreAnswers[criterion.code]?.commentaire ?? ''} onChange={(event) => setScoreAnswers((current) => ({ ...current, [criterion.code]: { scoreObtenu: current[criterion.code]?.scoreObtenu ?? '', commentaire: event.target.value } }))} placeholder="Justification de la note" />
+                <input type="number" min="0" max={Number(criterion.scoreMax)} step="0.01" required aria-label={`Note pour ${criterion.libelle}`} value={answer(criterion.code).scoreObtenu} onChange={(event) => setAnswer(criterion.code, { scoreObtenu: event.target.value })} />
+                <select aria-label={`Provenance pour ${criterion.libelle}`} value={answer(criterion.code).provenance} onChange={(event) => setAnswer(criterion.code, { provenance: event.target.value })}>
+                  <option value="">Provenance non précisée</option>{Object.entries(SCORE_SOURCES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                </select>
+                <label className={workspace.missingData}><input type="checkbox" aria-label={`Donnée manquante pour ${criterion.libelle}`} checked={answer(criterion.code).donneeManquante} onChange={(event) => setAnswer(criterion.code, { donneeManquante: event.target.checked })} />Une donnée manque : à expliquer</label>
+                <textarea maxLength={1000} required={answer(criterion.code).donneeManquante} minLength={answer(criterion.code).donneeManquante ? 3 : undefined} aria-label={`Justification pour ${criterion.libelle}`} value={answer(criterion.code).commentaire} onChange={(event) => setAnswer(criterion.code, { commentaire: event.target.value })} placeholder="Justification de la note" />
               </div>
             ))}
             <Button type="submit" disabled={dossier.statut !== 'EN_INSTRUCTION' || !canInstruct || !online}>Calculer et enregistrer</Button>

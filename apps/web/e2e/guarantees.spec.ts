@@ -98,4 +98,8 @@ test('a bank claims a guarantee, then the Direction decides it and needs a secon
   await page.getByLabel('Au', { exact: true }).fill('2001-12-31');
   await page.getByRole('button', { name: 'Appliquer' }).click();
   await expect(page.getByTestId('rate-REGLEMENT')).toContainText('non calculable');
+
+  await page.goto('/direction/scoring');
+  await expect(page.getByTestId('scoring-count')).toHaveText(/^[1-9]\d*$/);
+  await expect(page.getByRole('region', { name: 'Écarts entre groupes' })).toContainText('Genre du dirigeant principal');
 });

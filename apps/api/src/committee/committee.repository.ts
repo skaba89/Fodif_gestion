@@ -104,7 +104,9 @@ export class CommitteeRepository {
     const [scoreResult, documents, decisions, history] = await Promise.all([
       this.db.query(
         `SELECT s.id, s.score_total AS "scoreTotal", s.niveau_risque AS "niveauRisque",
-          s.recommandation, s.calcule_at AS "calculeAt", m.nom AS "modeleNom", m.version AS "modeleVersion"
+          s.recommandation, s.score_min AS "scoreMin", s.score_max AS "scoreMax", s.resultat_fragile AS "resultatFragile",
+          (SELECT COUNT(*)::int FROM scores_calculs c WHERE c.dossier_id = s.dossier_id) AS "nombreCalculs",
+          s.calcule_at AS "calculeAt", m.nom AS "modeleNom", m.version AS "modeleVersion"
          FROM scores_dossier s JOIN modeles_scoring m ON m.id = s.modele_id
          WHERE s.dossier_id = $1 ORDER BY s.updated_at DESC, s.calcule_at DESC LIMIT 1`,
         [id],
@@ -137,7 +139,8 @@ export class CommitteeRepository {
     const score = scoreResult.rows[0] ?? null;
     const scoreDetails = score ? await this.db.query(
       `SELECT c.code, c.libelle, c.categorie, c.poids, c.score_max AS "scoreMax",
-        d.score_obtenu AS "scoreObtenu", d.contribution, d.commentaire
+        d.score_obtenu AS "scoreObtenu", d.contribution, d.commentaire,
+        d.provenance, d.donnee_manquante AS "donneeManquante"
        FROM scores_details d JOIN criteres_scoring c ON c.id = d.critere_id
        WHERE d.score_dossier_id = $1 ORDER BY c.ordre_affichage ASC NULLS LAST, c.code ASC`,
       [score.id],
