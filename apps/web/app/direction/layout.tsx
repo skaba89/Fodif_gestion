@@ -11,6 +11,7 @@ const navItems = [
   { label: 'Garanties', href: '/direction/garanties' },
   { label: 'Risques', href: '/direction/risques' },
   { label: 'Rapprochement', href: '/direction/rapprochements' },
+  { label: 'Accompagnement', href: '/direction/accompagnement' },
   { label: 'Annuaire', href: '/direction/annuaire' },
   { label: 'Notifications', href: '/notifications' },
   { label: 'Mes données', href: '/mes-donnees' },

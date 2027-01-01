@@ -70,7 +70,7 @@ async function deviceContent(page: Page) {
 }
 
 test('an agent reports a visit through a real outage and a conflict, then the Direction validates it', async ({ page, browser, baseURL }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
   const purpose = `Visite synthétique ${Date.now()}`;
   // A different period each time: one impact record per financing and period.
   const period = new Date(Date.now() - (30 + Math.floor(Math.random() * 3000)) * 86_400_000).toISOString().slice(0, 10);
@@ -85,12 +85,46 @@ test('an agent reports a visit through a real outage and a conflict, then the Di
   await page.getByRole('button', { name: 'Planifier' }).click();
   await expect(page.getByText('Visite planifiée.')).toBeVisible();
 
+  // Same sessions: a training belongs to a support plan with a measurable goal.
+  const training = `Gestion de trésorerie ${Date.now()}`;
+  await page.goto('/direction/accompagnement');
+  await page.getByLabel('Titre').fill(training);
+  await page.getByLabel('Ce qu’elle apporte').fill('Tenir un plan de trésorerie');
+  await page.getByLabel('Durée (heures)').fill('12');
+  await page.getByRole('button', { name: 'Ajouter au catalogue' }).click();
+  await expect(page.getByText('Formation ajoutée.')).toBeVisible();
+  await page.getByLabel('Financement', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Agent', { exact: true }).selectOption({ label: 'Agent QUALIFICATION' });
+  await page.getByLabel('Objectif du plan').fill('Suivi synthétique');
+  await page.getByRole('button', { name: 'Ouvrir le plan' }).click();
+  // On a retry the plan is already open: what matters is that exactly one is.
+  const openPlan = page.getByTestId('support-plan').filter({ hasText: 'Plan ouvert' });
+  await expect(openPlan).toHaveCount(1);
+
   const relay = new Relay(new URL(baseURL!));
   await relay.start();
   const field = await browser.newContext({ baseURL: `http://127.0.0.1:${relay.port}` });
   try {
     const agent = await field.newPage();
     await login(agent, 'qualification-agent@fodip.local', /\/agent\/tableau-de-bord$/);
+    await agent.goto('/agent/accompagnement');
+    const plan = agent.getByTestId('support-plan').filter({ hasText: 'Plan ouvert' });
+    await plan.getByLabel('Formation', { exact: true }).selectOption({ label: `${training} (12 h)` });
+    await plan.getByLabel('Date prévue').fill(today);
+    await plan.getByLabel('Ce qui sera mesuré').fill('Mois de trésorerie suivis');
+    await plan.getByLabel('Valeur de départ').fill('0');
+    await plan.getByLabel('Valeur visée').fill('6');
+    await plan.getByRole('button', { name: 'Ajouter au plan' }).click();
+    const step = agent.getByTestId('support-step').filter({ hasText: training });
+    await step.getByLabel('Date de la séance').fill(today);
+    await step.getByLabel('Heures suivies').fill('12');
+    await step.getByRole('button', { name: 'Enregistrer la participation' }).click();
+    await step.getByLabel('Valeur mesurée').fill('3');
+    await step.getByLabel('Date de la mesure').fill(today);
+    await step.getByRole('button', { name: 'Enregistrer le résultat' }).click();
+    await expect(step).toContainText('soit 50 % du chemin prévu');
+    await expect(step).toContainText('à confirmer par l’entreprise');
+
     await agent.goto('/saisie-terrain');
     await expect(agent.getByTestId('field-state')).toHaveText('Page disponible hors ligne sur cet appareil.', { timeout: 30_000 });
     await unlock(agent, CODE);
@@ -159,11 +193,18 @@ test('an agent reports a visit through a real outage and a conflict, then the Di
     await relay.cut().catch(() => undefined);
   }
 
-  await page.reload();
+  await page.goto('/direction/visites');
   const received = page.getByTestId('visit').filter({ hasText: purpose });
   await expect(received).toContainText('15 employés');
   await expect(received).toContainText('version 2');
   await received.getByRole('button', { name: 'Valider' }).click();
   await expect(page.getByText('Rapport validé et ajouté au suivi d’impact.')).toBeVisible();
   await expect(received).toContainText('Validée');
+
+  await page.goto('/direction/accompagnement');
+  await expect(page.getByRole('row').filter({ hasText: training })).toContainText('0 sur 1');
+  await openPlan.getByLabel('Bilan').fill('Objectif à moitié atteint (synthétique)');
+  await openPlan.getByRole('button', { name: 'Clore le plan' }).click();
+  await expect(page.getByText('Plan clos.')).toBeVisible();
+  await expect(openPlan).toHaveCount(0);
 });
