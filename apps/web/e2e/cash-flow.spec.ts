@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 async function login(page: Page, email: string, home: RegExp) {
   await page.goto('/connexion');
@@ -29,6 +29,14 @@ test('a company shares synthetic totals, the agent reads them, then the company 
   await page.getByRole('button', { name: 'Lire mes totaux' }).click();
   const shared = (target: Page) => target.getByRole('row').filter({ hasText: 'Kora Finance (données fictives)' });
   await expect(shared(page)).toHaveCount(6);
+  // Invented figures stand out from the manual ones, and stay announced once the agreement is given.
+  const invented = (target: Page) => target.getByRole('note').filter({ hasText: 'Données fictives.' });
+  const background = (row: Locator) => row.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await expect(invented(page)).toBeVisible();
+  await expect(page.getByText('Démonstration : les chiffres sont fictifs')).toBeVisible();
+  const manual = page.getByRole('row').filter({ hasText: 'Saisie par la PME' }).first();
+  await expect(manual).not.toContainText('fictives');
+  expect(await background(shared(page).first())).not.toBe(await background(manual));
 
   const agent = await browser.newContext({ baseURL });
   try {
@@ -37,6 +45,7 @@ test('a company shares synthetic totals, the agent reads them, then the company 
     await agentPage.goto('/agent/dossiers/60000000-0000-4000-8000-000000000008');
     await agentPage.getByRole('button', { name: 'Afficher la trésorerie' }).click();
     await expect(shared(agentPage)).toHaveCount(6);
+    await expect(invented(agentPage)).toBeVisible();
 
     await page.getByRole('button', { name: 'Retirer mon accord' }).click();
     await expect(page.getByText('Partage retiré. Les totaux reçus ont été supprimés.')).toBeVisible();
@@ -44,6 +53,7 @@ test('a company shares synthetic totals, the agent reads them, then the company 
     await agentPage.getByRole('button', { name: 'Afficher la trésorerie' }).click();
     await expect(agentPage.getByRole('row').filter({ hasText: 'Saisie par la PME' }).first()).toBeVisible();
     await expect(shared(agentPage)).toHaveCount(0);
+    await expect(invented(agentPage)).toHaveCount(0);
 
     // Same two sessions: nothing is published without an agreement and a human check.
     // Short suffix: a long number in a title is refused, like a phone number.

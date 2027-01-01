@@ -22,10 +22,18 @@ test('Direction imports a statement, cannot control its own import and rejects i
   await expect(page.getByText(/Ligne 2 : montant invalide/)).toBeVisible();
   await expect(page.getByTestId('statement-import').filter({ hasText: name })).toHaveCount(0);
 
+  await page.getByLabel('Banque du relevé').selectOption({ index: 1 });
+  await page.getByLabel('Fichier CSV').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(`${header}\n${name}-1;2026-12-01;;DEBIT;1500;Débit`, 'latin1') });
+  await page.getByRole('button', { name: 'Importer le relevé' }).click();
+  await expect(page.getByText(/Ligne 2 : caractères illisibles, enregistrez le fichier en UTF-8/)).toBeVisible();
+  await expect(page.getByTestId('statement-import').filter({ hasText: name })).toHaveCount(0);
+
   await upload([`${name}-1;2026-12-01;;DEBIT;1500,50;Débit synthétique`, `${name}-2;2026-12-02;;CREDIT;700;`]);
   const card = page.getByTestId('statement-import').filter({ hasText: name });
   await expect(card).toContainText('En contrôle');
   await expect(page.getByTestId('statement-detail').getByRole('row')).toHaveCount(3);
+  // The exact decimal string, cents included: no float in between.
+  await expect(card).toContainText('débit 1 500,50 GNF · crédit 700 GNF');
 
   await page.getByRole('button', { name: 'Intégrer les mouvements' }).click();
   await expect(page.getByText('Le contrôle doit être réalisé par un second acteur Direction.')).toBeVisible();

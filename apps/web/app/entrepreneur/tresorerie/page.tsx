@@ -54,6 +54,7 @@ export default function CashFlowPage() {
 
       <section className={`${portal.card} ${portal.formCard} ${portal.section}`} aria-labelledby="cash-share">
         <h2 id="cash-share">Partage depuis Kora Finance</h2>
+        {view.partageDisponible || view.consentement ? <p><strong>Démonstration : les chiffres sont fictifs, aucun lien réel avec Kora Finance n’existe.</strong></p> : null}
         {view.consentement ? <>
           <p>Partage autorisé le {new Date(view.consentement.donneAt).toLocaleDateString('fr-FR')}. {view.consentement.derniereLectureAt ? `Dernière lecture : ${new Date(view.consentement.derniereLectureAt).toLocaleString('fr-FR')}.` : 'Aucune lecture effectuée.'}</p>
           <div className={portal.buttonRow}>
@@ -62,7 +63,6 @@ export default function CashFlowPage() {
           </div>
         </> : view.partageDisponible ? <form onSubmit={(event) => { event.preventDefault(); void post('consent', 'Partage autorisé.').then((done) => { if (done) setAccepted(false); }); }}>
           <p>Seuls des totaux mensuels sont lus : soldes, encaissements et décaissements. Aucune opération, aucun nom de client et aucun numéro de compte. Les agents du FODIP qui traitent vos dossiers peuvent les consulter. Vous pouvez retirer votre accord à tout moment : les totaux reçus sont alors supprimés.</p>
-          <p><strong>Démonstration : les chiffres sont fictifs, aucun lien réel avec Kora Finance n’existe.</strong></p>
           <p><label><input type="checkbox" required checked={accepted} onChange={(event) => setAccepted(event.target.checked)} /> J’autorise cette lecture pour mon entreprise</label></p>
           <div className={portal.buttonRow}><Button type="submit" loading={busy}>Autoriser le partage</Button></div>
         </form> : <p>Le partage n’est pas disponible. Utilisez la saisie manuelle.</p>}
