@@ -35,7 +35,8 @@ Le RCCM et le NIF sont comparés à la fiche PME : identique ou différent, sans
   dossier » n'a aucun effet.
 - **Confidentialité :** le texte du document n'est pas conservé. Journaux et audit ne contiennent aucune valeur.
 - **Fichier infecté :** refusé au dépôt ; s'il est détecté plus tard, la lecture s'arrête et l'agent est averti.
-  Le téléchargement n'est pas encore bloqué dans ce second cas.
+  Plus personne ne peut alors le télécharger ni le valider ; chaque tentative est tracée. L'agent peut le rejeter.
+  Un nouveau contrôle sain, après correction d'une fausse alerte, lève le blocage. Un contrôle sans antivirus ne le lève pas.
 
 ## Limites
 

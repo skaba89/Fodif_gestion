@@ -61,6 +61,7 @@ export class ScoringRepository {
     const scoreResult = await this.db.query(
       `SELECT s.id, s.score_total AS "scoreTotal", s.niveau_risque AS "niveauRisque",
         s.recommandation, s.calcule_at AS "calculeAt", s.valide_par AS "validePar",
+        s.score_min AS "scoreMin", s.score_max AS "scoreMax", s.resultat_fragile AS "resultatFragile",
         m.code AS "modeleCode", m.nom AS "modeleNom", m.version AS "modeleVersion"
        FROM scores_dossier s
        JOIN modeles_scoring m ON m.id = s.modele_id
@@ -72,14 +73,20 @@ export class ScoringRepository {
     if (!score) return null;
     const details = await this.db.query(
       `SELECT c.code, c.libelle, c.categorie, c.poids, c.score_max AS "scoreMax",
-        d.score_obtenu AS "scoreObtenu", d.contribution, d.commentaire
+        d.score_obtenu AS "scoreObtenu", d.contribution, d.commentaire,
+        d.provenance, d.donnee_manquante AS "donneeManquante"
        FROM scores_details d
        JOIN criteres_scoring c ON c.id = d.critere_id
        WHERE d.score_dossier_id = $1
        ORDER BY c.ordre_affichage ASC NULLS LAST, c.code ASC`,
       [score.id],
     );
-    return { ...score, criteres: details.rows };
+    const calculations = await this.db.query(
+      `SELECT c.score_total AS "scoreTotal", c.niveau_risque AS "niveauRisque", m.version AS "modeleVersion", c.created_at AS "calculeAt"
+       FROM scores_calculs c JOIN modeles_scoring m ON m.id = c.modele_id WHERE c.dossier_id = $1 ORDER BY c.id DESC LIMIT 20`,
+      [dossierId],
+    );
+    return { ...score, criteres: details.rows, calculs: calculations.rows };
   }
 
   async save(dossierId: string, modeleId: string, userId: string, score: ScoreResult) {
@@ -88,17 +95,22 @@ export class ScoringRepository {
       score_obtenu: detail.scoreObtenu,
       contribution: detail.contribution,
       commentaire: detail.commentaire || null,
+      provenance: detail.provenance,
+      donnee_manquante: detail.donneeManquante,
+      // Copied so that a past calculation stays readable on its own.
+      code: detail.code, poids: detail.poids, score_max: detail.scoreMax,
     }));
     await this.db.query(
       `WITH upserted AS (
         INSERT INTO scores_dossier (
           dossier_id, modele_id, score_total, niveau_risque, recommandation,
-          calcule_at, valide_par, valide_at, updated_at
-        ) VALUES ($1, $2, $3, $4, $5, NOW(), $6, NOW(), NOW())
+          calcule_at, valide_par, valide_at, updated_at, score_min, score_max, resultat_fragile
+        ) VALUES ($1, $2, $3, $4, $5, NOW(), $6, NOW(), NOW(), $8::numeric, $9::numeric, $10::boolean)
         ON CONFLICT (dossier_id, modele_id) DO UPDATE SET
           score_total = EXCLUDED.score_total,
           niveau_risque = EXCLUDED.niveau_risque,
           recommandation = EXCLUDED.recommandation,
+          score_min = EXCLUDED.score_min, score_max = EXCLUDED.score_max, resultat_fragile = EXCLUDED.resultat_fragile,
           calcule_at = NOW(), valide_par = $6, valide_at = NOW(), updated_at = NOW()
         RETURNING id
       ), removed AS (
@@ -106,20 +118,25 @@ export class ScoringRepository {
         RETURNING id
       ), inserted AS (
         INSERT INTO scores_details (
-          score_dossier_id, critere_id, score_obtenu, contribution, commentaire
+          score_dossier_id, critere_id, score_obtenu, contribution, commentaire, provenance, donnee_manquante
         )
-        SELECT (SELECT id FROM upserted), x.critere_id, x.score_obtenu, x.contribution, x.commentaire
+        SELECT (SELECT id FROM upserted), x.critere_id, x.score_obtenu, x.contribution, x.commentaire, x.provenance, x.donnee_manquante
         FROM jsonb_to_recordset($7::jsonb) AS x(
-          critere_id UUID, score_obtenu NUMERIC, contribution NUMERIC, commentaire TEXT
+          critere_id UUID, score_obtenu NUMERIC, contribution NUMERIC, commentaire TEXT, provenance TEXT, donnee_manquante BOOLEAN
         )
         CROSS JOIN (SELECT COUNT(*) FROM removed) deletion_barrier
+      ), calculation AS (
+        INSERT INTO scores_calculs (
+          dossier_id, modele_id, score_total, score_min, score_max, niveau_risque, recommandation, resultat_fragile, details, calcule_par
+        ) VALUES ($1, $2, $3, $8::numeric, $9::numeric, $4, $5, $10::boolean, $7::jsonb, $6)
       ), audit AS (
         INSERT INTO audit_logs (utilisateur_id, action, entity_type, entity_id, new_values)
         SELECT $6, 'SCORING_CALCULATE', 'DOSSIER_FINANCEMENT', $1,
           jsonb_build_object('scoreTotal', $3, 'niveauRisque', $4, 'recommandation', $5, 'modeleId', $2)
       )
       SELECT id FROM upserted`,
-      [dossierId, modeleId, score.scoreTotal, score.niveauRisque, score.recommandation, userId, JSON.stringify(details)],
+      [dossierId, modeleId, score.scoreTotal, score.niveauRisque, score.recommandation, userId, JSON.stringify(details),
+        score.scoreMin, score.scoreMax, score.resultatFragile],
     );
     return this.getScore(dossierId);
   }

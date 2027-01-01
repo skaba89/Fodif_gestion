@@ -33,6 +33,8 @@ Les notes sont normalisées sur 100. Les classifications initiales sont :
 
 Ces seuils produisent une recommandation explicable. Ils ne provoquent aucune transition automatique du dossier.
 
+Données manquantes, provenance, historique et mesure des écarts : voir `docs/55-SCORE-EXPLICABLE.md`.
+
 ## Sécurité et concurrence
 
 - seul l’Agent affecté peut calculer le score ;
