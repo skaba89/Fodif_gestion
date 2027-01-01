@@ -1,5 +1,6 @@
 'use client';
 
+import { purgeDraftsBeforeLeaving } from '../../lib/field-drafts';
 import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { resolveRoleHome } from '../../lib/portal-access';
@@ -118,6 +119,7 @@ function LoginFormInner({
   }
 
   async function switchAccount() {
+    if (!(await purgeDraftsBeforeLeaving())) return;
     setLoading(true);
     setError('');
     try {

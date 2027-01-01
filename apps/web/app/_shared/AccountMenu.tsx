@@ -8,6 +8,7 @@ import {
   LOGIN_HREF,
   resolvePortalFromPath,
 } from '../../lib/portal-access';
+import { purgeDraftsBeforeLeaving } from '../../lib/field-drafts';
 import styles from './AccountMenu.module.css';
 
 const SESSION_CHECK_INTERVAL_MS = 60_000;
@@ -102,6 +103,7 @@ export function AccountMenu({ loginLabel = 'Connexion' }: { loginHref?: string; 
   }, [checkSession, loginHref, pathname, portal]);
 
   async function logout() {
+    if (!(await purgeDraftsBeforeLeaving())) return;
     intentionalLogout.current = true;
     window.dispatchEvent(new Event(INTENTIONAL_LOGOUT_EVENT));
     setAuthenticated(false);

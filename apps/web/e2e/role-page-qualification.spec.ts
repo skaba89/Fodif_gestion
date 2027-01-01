@@ -23,7 +23,7 @@ const CLIENT_REDIRECT_TIMEOUT_MS = 15_000;
 const PUBLIC_ROUTES = [
   '/', '/accessibilite', '/assistance', '/confidentialite', '/connexion', '/design-system', '/hors-ligne', '/mentions-legales',
 ] as const;
-const SHARED_AUTH_ROUTES = ['/mes-donnees', '/notifications', '/profil'] as const;
+const SHARED_AUTH_ROUTES = ['/mes-donnees', '/notifications', '/profil', '/saisie-terrain'] as const;
 const LEGACY_LOGIN_ROUTES = [
   '/administration/connexion',
   '/agent/connexion',
@@ -83,6 +83,7 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
       sample: '/direction/financements/80000000-0000-4000-8000-000000000001',
     },
     { source: '/direction/garanties', sample: '/direction/garanties' },
+    { source: '/direction/visites', sample: '/direction/visites' },
     { source: '/direction/indicateurs', sample: '/direction/indicateurs' },
     { source: '/direction/programmes', sample: '/direction/programmes' },
     { source: '/direction/rapprochements', sample: '/direction/rapprochements' },
@@ -169,6 +170,9 @@ const API_READS: Record<string, string[]> = {
   '/api/direction/rapprochements': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
   '/api/direction/rapprochements/imports': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
   '/api/direction/risques': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
+  '/api/direction/visites': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
+  '/api/direction/visites/choices': ['DIRECTION_FODIP'],
+  '/api/agent/visites': ['AGENT_FODIP'],
   '/api/direction/indicateurs': ['ANALYSTE', 'DIRECTION_FODIP'],
   '/api/direction/indicateurs/export?indicateur=DECAISSE': ['ANALYSTE', 'DIRECTION_FODIP'],
   '/api/partenaire/financements': ['PARTENAIRE_BANCAIRE'],
@@ -196,6 +200,9 @@ const API_WRITES: Record<string, string[]> = {
   '/api/direction/rapprochements': ['DIRECTION_FODIP'],
   '/api/direction/rapprochements/imports': ['DIRECTION_FODIP'],
   [`/api/direction/rapprochements/imports/${ANY_ID}/integrate`]: ['DIRECTION_FODIP'],
+  '/api/direction/visites': ['DIRECTION_FODIP'],
+  [`/api/direction/visites/${ANY_ID}/validate`]: ['DIRECTION_FODIP'],
+  [`/api/agent/visites/${ANY_ID}/report`]: ['AGENT_FODIP'],
   '/api/direction/risques/thresholds': ['DIRECTION_FODIP'],
   '/api/direction/risques/snapshots': ['DIRECTION_FODIP'],
   '/api/pme/tresorerie/consent': ['PME'],
