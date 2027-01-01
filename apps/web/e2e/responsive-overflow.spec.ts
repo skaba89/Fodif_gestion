@@ -12,6 +12,8 @@ async function loginAgent(page: Page) {
   await page.getByLabel('Mot de passe').fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await expect(page).toHaveURL(new RegExp(`${AGENT_HOME}$`));
+  // The URL changes before the router has finished: under Firefox an immediate goto is then aborted.
+  await expect(page.getByRole('heading', { name: 'Tableau de bord Agent' })).toBeVisible();
 }
 
 async function expectNoPageOverflow(page: Page) {
