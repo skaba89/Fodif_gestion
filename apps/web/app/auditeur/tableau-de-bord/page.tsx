@@ -57,6 +57,8 @@ export default function AuditeurDashboardPage() {
   const [financings, setFinancings] = useState<FinancingsResult>({ items: [], total: 0, page: 1, limite: 25 });
   const [logs, setLogs] = useState<AuditResult>({ items: [], total: 0, page: 1, limite: 25 });
   const [auditFilters, setAuditFilters] = useState<AuditFilters>(EMPTY_AUDIT_FILTERS);
+  // Filtres réellement appliqués : la saisie en cours ne déclenche aucune requête.
+  const [appliedFilters, setAppliedFilters] = useState<AuditFilters>(EMPTY_AUDIT_FILTERS);
   const [message, setMessage] = useState('');
 
   const loadFinancings = useCallback((page: number) => {
@@ -67,27 +69,28 @@ export default function AuditeurDashboardPage() {
     }).catch((error) => setMessage(error.message));
   }, []);
 
-  const loadLogs = useCallback((page: number, filters = auditFilters) => {
+  const loadLogs = useCallback((page: number, filters: AuditFilters) => {
+    setAppliedFilters(filters);
     const query = new URLSearchParams({ page: String(page) });
     if (filters.entityType) query.set('entityType', filters.entityType);
     if (filters.entityId) query.set('entityId', filters.entityId);
     if (filters.action) query.set('action', filters.action);
     if (filters.actorSearch) query.set('actorSearch', filters.actorSearch);
     if (filters.dateFrom) query.set('dateFrom', new Date(filters.dateFrom).toISOString());
-    if (filters.dateTo) query.set('dateTo', new Date(filters.dateTo).toISOString());
+    if (filters.dateTo) query.set('dateTo', `${filters.dateTo}T23:59:59.999Z`);
     fetch(`/api/auditeur/journal?${query}`, { cache: 'no-store' }).then(async (response) => {
       const body = await response.json();
       if (!response.ok) throw new Error(body?.message ?? 'Chargement du journal impossible');
       setLogs(body);
     }).catch((error) => setMessage(error.message));
-  }, [auditFilters]);
+  }, []);
 
-  useEffect(() => { loadFinancings(1); loadLogs(1); }, [loadFinancings, loadLogs]);
+  useEffect(() => { loadFinancings(1); loadLogs(1, EMPTY_AUDIT_FILTERS); }, [loadFinancings, loadLogs]);
 
   function filterLogs(event: FormEvent) {
     event.preventDefault();
     setMessage('');
-    loadLogs(1);
+    loadLogs(1, auditFilters);
   }
 
   function resetAuditFilters() {
@@ -270,7 +273,7 @@ export default function AuditeurDashboardPage() {
           emptyMessage="Aucune trace d’audit ne correspond aux critères."
         />
       </div>
-      <Pagination page={logs.page} limite={logs.limite} total={logs.total} onChange={(page) => loadLogs(page)} buttonClassName={portal.secondary} rowClassName={portal.buttonRow} />
+      <Pagination page={logs.page} limite={logs.limite} total={logs.total} onChange={(page) => loadLogs(page, appliedFilters)} buttonClassName={portal.secondary} rowClassName={portal.buttonRow} />
     </section>
   </main>;
 }

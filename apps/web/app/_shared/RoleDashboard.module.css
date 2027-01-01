@@ -158,6 +158,8 @@
   box-shadow: none;
 }
 
+/* Outranks "#main-content main h2" (business-workspaces.css), which put dark text on this dark card. */
+:global(#main-content main) .pmeHeroCard .priorityTitle,
 .pmeHeroCard .priorityTitle,
 .pmeHeroCard .statusLine strong {
   color: var(--fodip-ivory);
