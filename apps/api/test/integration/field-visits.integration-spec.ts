@@ -58,6 +58,33 @@ describe('Field visits (real PostgreSQL)', () => {
     await expect(sql('UPDATE visite_rapports SET nombre_employes = 1')).rejects.toMatchObject({ code: '23514' });
   });
 
+  it('accepts a report only with all its photos, and keeps them as evidence', async () => {
+    const sent = report({ photos: 2, accordPhotos: true });
+    const photo = (numero: number, cle = sent.cle, checksum = 'a') => ({ cle, numero, storageKey: `k-${cle}-${numero}-${checksum}`, checksum: checksum.repeat(64) });
+    expect(await visits.addPhoto(agentId, visitId, photo(1))).toBe(true);
+    expect(await visits.addPhoto(agentId, visitId, photo(1))).toBe(false);
+    await expect(visits.addPhoto(agentId, visitId, photo(1, sent.cle, 'b'))).rejects.toBeInstanceOf(ConflictException);
+    await expect(visits.report(agentId, visitId, sent)).rejects.toBeInstanceOf(BadRequestException);
+    await visits.addPhoto(agentId, visitId, photo(2));
+    const abandoned = photo(1, randomUUID());
+    await visits.addPhoto(agentId, visitId, abandoned);
+    const waiting = (await sql('SELECT id FROM visite_photos WHERE cle = $1', [abandoned.cle])).rows[0].id;
+    expect(await visits.photo(waiting)).toBeNull();
+    const other = (await seedUserWithRoles(integrationDb.pool, ['AGENT_FODIP'])).id;
+    await expect(visits.addPhoto(other, visitId, photo(3))).rejects.toBeInstanceOf(NotFoundException);
+
+    await visits.report(agentId, visitId, sent);
+    expect(await visits.discardUnsentPhotos(visitId)).toEqual([abandoned.storageKey]);
+    const [visit] = await visits.mine(agentId);
+    expect(visit.rapport.photos).toHaveLength(2);
+    expect(await visits.photo(visit.rapport.photos[0])).toMatchObject({ visiteId: visitId, storageKey: photo(1).storageKey });
+    await expect(visits.addPhoto(agentId, visitId, photo(3))).rejects.toBeInstanceOf(ConflictException);
+    await expect(sql('DELETE FROM visite_photos')).rejects.toMatchObject({ code: '23514' });
+    await expect(sql(`UPDATE visite_photos SET storage_key = 'x'`)).rejects.toMatchObject({ code: '23514' });
+    await visits.validate(directionId, visitId, 1);
+    await expect(visits.assertOpen(agentId, visitId)).rejects.toBeInstanceOf(ConflictException);
+  });
+
   it('hides a visit from another agent', async () => {
     const other = (await seedUserWithRoles(integrationDb.pool, ['AGENT_FODIP'])).id;
     expect(await visits.mine(other)).toEqual([]);

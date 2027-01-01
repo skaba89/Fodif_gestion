@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PoolClient, QueryResultRow } from 'pg';
 import { DatabaseService } from '../database/database.service';
-import { ListVisitsDto, PlanVisitDto, VisitReportDto } from './dto/field-visit.dto';
+import { ListVisitsDto, MAX_PHOTOS, PlanVisitDto, VisitPhotoDto, VisitReportDto } from './dto/field-visit.dto';
 
 interface LockedVisit extends QueryResultRow { statut: string; revision: number; agentId: string; financementId: string }
 
@@ -13,7 +13,8 @@ const VISIT = `SELECT visite.id, visite.statut, visite.revision, visite.objet, v
       'dateVisite', TO_CHAR(rapport.date_visite, 'YYYY-MM-DD'), 'periode', TO_CHAR(rapport.periode, 'YYYY-MM-DD'),
       'nombreEmployes', rapport.nombre_employes, 'emploisFemmes', rapport.emplois_femmes, 'emploisCrees', rapport.emplois_crees, 'preuveEmploi', rapport.preuve_emploi,
       'chiffreAffaires', rapport.chiffre_affaires::TEXT, 'preuveCa', rapport.preuve_ca,
-      'productionLocale', rapport.production_locale::TEXT, 'preuveProduction', rapport.preuve_production, 'commentaire', rapport.commentaire
+      'productionLocale', rapport.production_locale::TEXT, 'preuveProduction', rapport.preuve_production, 'commentaire', rapport.commentaire,
+      'photos', COALESCE((SELECT JSONB_AGG(photo.id ORDER BY photo.numero) FROM visite_photos photo WHERE photo.cle = rapport.cle), '[]'::jsonb)
     ) END AS rapport
   FROM visites_terrain visite
   JOIN financements financement ON financement.id = visite.financement_id
@@ -73,17 +74,58 @@ export class FieldVisitsRepository {
       if (known) throw new ConflictException('Cette clé d’envoi est déjà utilisée');
       if (['VALIDEE', 'ANNULEE'].includes(visit.statut)) throw new ConflictException('Cette visite est terminée : elle n’accepte plus de rapport');
       if (visit.revision !== dto.revision) throw new ConflictException('Un autre rapport a été transmis depuis votre saisie');
+      const photos = dto.photos ?? 0;
+      const received = (await client.query<{ total: number }>('SELECT COUNT(*)::INT AS total FROM visite_photos WHERE cle = $1 AND visite_id = $2', [dto.cle, visitId])).rows[0].total;
+      if (received !== photos) throw new BadRequestException('Toutes les photos ne sont pas arrivées : transmettez de nouveau');
       const revision = visit.revision + 1;
       await client.query(
         `INSERT INTO visite_rapports (visite_id, revision, cle, date_visite, periode, consentement, nombre_employes, emplois_femmes, emplois_crees, preuve_emploi,
-           chiffre_affaires, preuve_ca, production_locale, preuve_production, commentaire, transmis_par)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+           chiffre_affaires, preuve_ca, production_locale, preuve_production, commentaire, transmis_par, photos, accord_photos)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
         [visitId, revision, dto.cle, dto.dateVisite, dto.periode, dto.consentement, dto.nombreEmployes ?? null, dto.emploisFemmes ?? null, dto.emploisCrees ?? null,
-          dto.preuveEmploi ?? null, dto.chiffreAffaires ?? null, dto.preuveCa ?? null, dto.productionLocale ?? null, dto.preuveProduction ?? null, dto.commentaire?.trim() || null, agentId]);
+          dto.preuveEmploi ?? null, dto.chiffreAffaires ?? null, dto.preuveCa ?? null, dto.productionLocale ?? null, dto.preuveProduction ?? null, dto.commentaire?.trim() || null, agentId, photos, dto.accordPhotos ?? false]);
       await client.query(`UPDATE visites_terrain SET statut = 'TRANSMISE', revision = $2, motif = NULL, decide_par = NULL, decide_at = NULL WHERE id = $1`, [visitId, revision]);
-      await this.audit(client, agentId, 'FIELD_REPORT_SENT', visitId, { revision });
+      await this.audit(client, agentId, 'FIELD_REPORT_SENT', visitId, { revision, photos });
       return { revision };
     });
+  }
+
+  async assertOpen(agentId: string, visitId: string): Promise<void> {
+    await this.db.transaction((client) => this.lockOpen(client, agentId, visitId));
+  }
+
+  /** False when this very photo is already there. */
+  async addPhoto(agentId: string, visitId: string, photo: VisitPhotoDto & { storageKey: string; checksum: string }): Promise<boolean> {
+    return this.db.transaction(async (client) => {
+      await this.lockOpen(client, agentId, visitId);
+      const waiting = (await client.query<{ total: number }>(
+        'SELECT COUNT(*)::INT AS total FROM visite_photos photo WHERE visite_id = $1 AND NOT EXISTS (SELECT 1 FROM visite_rapports rapport WHERE rapport.cle = photo.cle)', [visitId])).rows[0].total;
+      const known = (await client.query<{ visiteId: string; checksum: string }>(
+        'SELECT visite_id AS "visiteId", checksum_sha256 AS checksum FROM visite_photos WHERE cle = $1 AND numero = $2', [photo.cle, photo.numero])).rows[0];
+      if (known?.visiteId === visitId && known.checksum === photo.checksum) return false;
+      const sent = (await client.query('SELECT 1 FROM visite_rapports WHERE cle = $1', [photo.cle])).rowCount;
+      if (known || sent) throw new ConflictException('Ce rapport a déjà été transmis avec d’autres photos');
+      if (waiting >= MAX_PHOTOS * 10) throw new ConflictException('Trop de photos sont en attente pour cette visite : transmettez d’abord un rapport');
+      await client.query('INSERT INTO visite_photos (visite_id, cle, numero, storage_key, checksum_sha256, transmis_par) VALUES ($1, $2, $3, $4, $5, $6)',
+        [visitId, photo.cle, photo.numero, photo.storageKey, photo.checksum, agentId]);
+      return true;
+    });
+  }
+
+  async discardUnsentPhotos(visitId: string): Promise<string[]> {
+    return (await this.db.query<{ key: string }>(
+      `DELETE FROM visite_photos photo WHERE visite_id = $1 AND NOT EXISTS (SELECT 1 FROM visite_rapports rapport WHERE rapport.cle = photo.cle) RETURNING storage_key AS key`, [visitId])).rows.map((row) => row.key);
+  }
+
+  /** Only a photo that belongs to a received report. */
+  async photo(photoId: string) {
+    return (await this.db.query<{ visiteId: string; storageKey: string; checksum: string }>(
+      `SELECT photo.visite_id AS "visiteId", photo.storage_key AS "storageKey", photo.checksum_sha256 AS checksum
+       FROM visite_photos photo JOIN visite_rapports rapport ON rapport.cle = photo.cle WHERE photo.id = $1`, [photoId])).rows[0] ?? null;
+  }
+
+  async recordPhotoView(userId: string, visitId: string, photoId: string): Promise<void> {
+    await this.db.transaction((client) => this.audit(client, userId, 'FIELD_PHOTO_VIEWED', visitId, { photoId }));
   }
 
   /** Validation creates the impact record. An existing record for the period is never replaced. */
@@ -116,6 +158,12 @@ export class FieldVisitsRepository {
     const visit = await this.lock(client, visitId);
     if (visit.agentId === userId) throw new ConflictException('L’agent de la visite ne peut pas décider de son propre rapport');
     if (!allowed.includes(visit.statut) || visit.revision !== revision) throw new ConflictException('La visite a changé : rechargez la page avant de décider');
+  }
+
+  private async lockOpen(client: PoolClient, agentId: string, visitId: string): Promise<void> {
+    const visit = await this.lock(client, visitId);
+    if (visit.agentId !== agentId) throw new NotFoundException('Visite introuvable');
+    if (['VALIDEE', 'ANNULEE'].includes(visit.statut)) throw new ConflictException('Cette visite est terminée : elle n’accepte plus de photo');
   }
 
   private async lock(client: PoolClient, visitId: string): Promise<LockedVisit> {

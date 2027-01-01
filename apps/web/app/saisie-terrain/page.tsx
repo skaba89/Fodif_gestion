@@ -3,15 +3,16 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, clientApi } from '../../lib/client-api';
 import { deriveKey, type DraftInfo, keepPageOffline, listDrafts, openDrafts, purgeDrafts, removeDraft, saveDraft } from '../../lib/field-drafts';
+import { MAX_PHOTOS, photoForm, reducePhoto } from '../../lib/field-photos';
 import AccountPageHeader from '../_shared/AccountPageHeader';
 import Button from '../_shared/Button';
 import portal from '../entrepreneur/portal.module.css';
 
 type Form = Record<'dateVisite' | 'periode' | 'nombreEmployes' | 'emploisFemmes' | 'emploisCrees' | 'preuveEmploi' | 'chiffreAffaires' | 'preuveCa' | 'productionLocale' | 'preuveProduction' | 'commentaire', string> & { consentement: boolean };
-type Report = { [K in Exclude<keyof Form, 'consentement'>]: string | number | null } & { revision: number };
+type Report = { [K in Exclude<keyof Form, 'consentement'>]: string | number | null } & { revision: number; photos?: string[] };
 type Visit = { id: string; statut: string; revision: number; objet: string; motif: string | null; datePrevue: string; numeroFinancement: string; raisonSociale: string; rapport: Report | null };
 /** Exactly what is encrypted: the form and the few labels needed to recognise the visit offline. */
-type Draft = { id: string; revision: number; cle: string; libelle: string; form: Form };
+type Draft = { id: string; revision: number; cle: string; libelle: string; form: Form; photos?: string[]; accordPhotos?: boolean };
 
 const EMPTY: Form = { dateVisite: '', periode: '', nombreEmployes: '', emploisFemmes: '', emploisCrees: '', preuveEmploi: '', chiffreAffaires: '', preuveCa: '', productionLocale: '', preuveProduction: '', commentaire: '', consentement: false };
 const STATUS: Record<string, string> = { PLANIFIEE: 'À réaliser', TRANSMISE: 'Transmise, en attente de contrôle', A_CORRIGER: 'À corriger' };
@@ -29,7 +30,7 @@ function payload(draft: Draft) {
   const { consentement, ...fields } = draft.form;
   const numbers = new Set(['nombreEmployes', 'emploisFemmes', 'emploisCrees']);
   const filled = Object.entries(fields).map(([key, value]) => [key, key === 'commentaire' ? value.trim() : value.replace(/\s/g, '').replace(',', '.')]).filter(([, value]) => value);
-  return { ...Object.fromEntries(filled.map(([key, value]) => [key, numbers.has(key) ? Number(value) : value])), consentement, revision: draft.revision, cle: draft.cle };
+  return { ...Object.fromEntries(filled.map(([key, value]) => [key, numbers.has(key) ? Number(value) : value])), consentement, revision: draft.revision, cle: draft.cle, photos: draft.photos?.length ?? 0, accordPhotos: Boolean(draft.photos?.length && draft.accordPhotos) };
 }
 
 export default function FieldEntryPage() {
@@ -111,6 +112,10 @@ export default function FieldEntryPage() {
   async function send(draft: Draft) {
     await guard(async () => {
       try {
+        // Photos first: the report is accepted only when all of them have arrived.
+        for (const [index, photo] of (draft.photos ?? []).entries()) {
+          await clientApi(`/api/agent/visites/${draft.id}/photos`, { method: 'POST', body: photoForm(photo, draft.cle, index + 1) });
+        }
         await clientApi(`/api/agent/visites/${draft.id}/report`, { method: 'POST', body: JSON.stringify(payload(draft)) });
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) { await load(); setConflict(draft); }
@@ -121,6 +126,13 @@ export default function FieldEntryPage() {
       await forget(draft.id);
       setMessage('Rapport transmis. Il sera contrôlé par la Direction.');
       await load();
+    });
+  }
+
+  function addPhoto(files: FileList | null) {
+    if (files?.[0]) void guard(async () => {
+      const photo = await reducePhoto(files[0]);
+      setEditing((current) => current && { ...current, photos: [...(current.photos ?? []), photo].slice(0, MAX_PHOTOS) });
     });
   }
 
@@ -169,6 +181,15 @@ export default function FieldEntryPage() {
           {input('productionLocale', 'Production locale (GNF)')}{proof('preuveProduction', 'Preuve pour la production')}
           <div className={portal.field}><label htmlFor="field-commentaire">Observations, sans nom de personne</label><textarea id="field-commentaire" maxLength={2000} value={editing.form.commentaire} onChange={set('commentaire')} /></div>
         </div>
+        <h3>Photos ({editing.photos?.length ?? 0} sur {MAX_PHOTOS})</h3>
+        <p>Évitez tout visage et tout document personnel. La position et la date de la photo sont retirées.{visits?.find((visit) => visit.id === editing.id)?.rapport?.photos?.length ? ' Les photos de la version déjà transmise ne sont pas reprises : ajoutez-les de nouveau.' : ''}</p>
+        {editing.photos?.map((photo, index) => <figure key={photo.slice(-60) + index} style={{ margin: '0 0 1rem' }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- encrypted draft content, never a URL */}
+          <img src={photo} alt={`Photo ${index + 1} du brouillon`} style={{ maxWidth: '100%', maxHeight: 200 }} />
+          <div className={portal.buttonRow}><Button variant="outline" onClick={() => setEditing((current) => current && { ...current, photos: current.photos?.filter((_, position) => position !== index) })}>Retirer la photo {index + 1}</Button></div>
+        </figure>)}
+        {(editing.photos?.length ?? 0) < MAX_PHOTOS ? <div className={portal.field}><label htmlFor="field-photo">Ajouter une photo</label><input id="field-photo" type="file" accept="image/*" disabled={busy} onChange={(event) => { addPhoto(event.target.files); event.target.value = ''; }} /></div> : null}
+        {editing.photos?.length ? <p><label><input type="checkbox" required checked={editing.accordPhotos ?? false} onChange={(event) => { const { checked } = event.target; setEditing((current) => current && { ...current, accordPhotos: checked }); }} /> L’entreprise a accepté ces photos et aucune personne n’y est reconnaissable sans son accord</label></p> : null}
         <p><label><input type="checkbox" required checked={editing.form.consentement} onChange={(event) => { const { checked } = event.target; setEditing((current) => current && { ...current, form: { ...current.form, consentement: checked } }); }} /> L’entreprise a accepté la collecte de ces informations</label></p>
         <div className={portal.buttonRow}><Button type="submit" loading={busy}>Enregistrer le brouillon</Button><Button variant="outline" onClick={() => setEditing(null)}>Fermer</Button></div>
       </form> : null}
