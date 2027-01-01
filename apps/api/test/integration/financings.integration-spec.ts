@@ -38,6 +38,27 @@ describe('Financings lifecycle (real PostgreSQL)', () => {
     user = { sub: agent.id, email: 'agent@fodip.test', roles: ['DIRECTION_FODIP'], permissions: [] };
   });
 
+  it('lists one page with the exact sums of its loans and the total of all pages, closed companies excluded', async () => {
+    const ids: string[] = [];
+    for (const montantApprouve of [100, 200, 300, 400]) {
+      const { dossierId } = await seedEligibleDossier(integrationDb.pool, { montantApprouve });
+      await service.createFromApplication(user, dossierId, { dateSignature: '2026-09-02', dateDebut: '2026-10-01' });
+      const loan = await integrationDb.pool.query<{ id: string }>(
+        `UPDATE financements SET updated_at = '2026-09-02'::timestamptz + $2 * INTERVAL '1 hour' WHERE dossier_id = $1 RETURNING id`, [dossierId, montantApprouve]);
+      await integrationDb.pool.query(
+        `INSERT INTO decaissements (financement_id, numero_decaissement, montant, date_prevue, date_effective, reference_bancaire, statut)
+         VALUES ($1, 1, $2, '2026-10-01', '2026-10-01', 'REF', 'EFFECTUE')`, [loan.rows[0].id, montantApprouve / 2]);
+      ids.push(loan.rows[0].id);
+    }
+    await integrationDb.pool.query('UPDATE entreprises SET deleted_at = NOW() WHERE id = (SELECT entreprise_id FROM financements WHERE id = $1)', [ids[3]]);
+    const page = async (number: number) => {
+      const { items, total } = await service.list({ page: number, limite: 2 });
+      return { total, loans: items.map((item) => [item.id, Number(item.montantDecaisse)]) };
+    };
+    expect(await page(1)).toEqual({ total: 3, loans: [[ids[2], 150], [ids[1], 100]] });
+    expect(await page(2)).toEqual({ total: 3, loans: [[ids[0], 50]] });
+  });
+
   describe('programme envelope', () => {
     const dates = { dateSignature: '2026-09-02', dateDebut: '2026-10-01' };
 

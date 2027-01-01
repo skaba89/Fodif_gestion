@@ -18,6 +18,8 @@ export class DatabaseService implements OnModuleDestroy {
           idleTimeoutMillis: 30_000,
           connectionTimeoutMillis: 5_000,
           ssl: useSsl ? { rejectUnauthorized: true } : undefined,
+          // Measured under load: compiling each analytical plan (JIT) cost more than running it.
+          onConnect: async (client) => { await client.query('SET jit = off'); },
         })
       : null;
   }

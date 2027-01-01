@@ -39,7 +39,15 @@ export class FinancingsRepository {
   async list(query: ListFinancingsDto) {
     const offset = (query.page - 1) * query.limite;
     const result = await this.db.query(
-      `SELECT financing.financement_id AS id, financement.numero_financement AS "numeroFinancement",
+      // The page is chosen before the amounts are added up: only the loans shown are summed.
+      `WITH page AS MATERIALIZED (
+        SELECT financement.id, COUNT(*) OVER()::INT AS total
+        FROM financements financement
+        JOIN entreprises entreprise ON entreprise.id = financement.entreprise_id AND entreprise.deleted_at IS NULL
+        ORDER BY financement.updated_at DESC, financement.id
+        LIMIT $1 OFFSET $2
+       )
+       SELECT financing.financement_id AS id, financement.numero_financement AS "numeroFinancement",
         financing.dossier_id AS "dossierId", dossier.numero_dossier AS "numeroDossier",
         financement.entreprise_id AS "entrepriseId", entreprise.raison_sociale AS "raisonSociale",
         financing.region_nom AS region, programme.nom AS programme,
@@ -48,14 +56,14 @@ export class FinancingsRepository {
         financing.impaye, financement.taux_interet AS "tauxInteret",
         financement.duree_mois AS "dureeMois", financement.date_debut AS "dateDebut",
         financement.date_fin_prevue AS "dateFinPrevue", financement.statut,
-        COUNT(*) OVER()::INT AS "total"
-       FROM analytics.vw_financing_performance financing
-       JOIN financements financement ON financement.id = financing.financement_id
+        page.total
+       FROM page
+       JOIN analytics.vw_financing_performance financing ON financing.financement_id = page.id
+       JOIN financements financement ON financement.id = page.id
        JOIN dossiers_financement dossier ON dossier.id = financing.dossier_id
        JOIN entreprises entreprise ON entreprise.id = financing.entreprise_id
        LEFT JOIN programmes_fodip programme ON programme.id = financing.programme_id
-       ORDER BY financement.updated_at DESC
-       LIMIT $1 OFFSET $2`,
+       ORDER BY financement.updated_at DESC, financement.id`,
       [query.limite, offset],
     );
     const total = Number(result.rows[0]?.total ?? 0);
