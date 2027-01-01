@@ -46,7 +46,8 @@ test('a company shares synthetic totals, the agent reads them, then the company 
     await expect(shared(agentPage)).toHaveCount(0);
 
     // Same two sessions: nothing is published without an agreement and a human check.
-    const title = `Sachets alimentaires ${Date.now()}`;
+    // Short suffix: a long number in a title is refused, like a phone number.
+    const title = `Sachets alimentaires ${Date.now() % 100_000}`;
     await page.goto('/entrepreneur/annuaire');
     await page.getByLabel('Titre').fill(title);
     await page.getByLabel('Activité concernée').selectOption('APPROVISIONNEMENT');
