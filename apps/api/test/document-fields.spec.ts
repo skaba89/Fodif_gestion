@@ -114,7 +114,8 @@ describe('Scans and photos', () => {
     expect(await readDocumentText(huge)).toEqual({ failure: 'IMAGE_TROP_GRANDE' });
     const jpeg = fixture('scan-penche.jpg');
     expect(await readDocumentText(scannedPdf(jpeg, ...size(jpeg), 3), { maxScans: 2 })).toEqual({ failure: 'TROP_DE_SCANS' });
-    expect(await readDocumentText(scannedPdf(jpeg, ...size(jpeg), 2), { maxMemoryBytes: 1 })).toEqual({ failure: 'TROP_LOURD' });
+    // The process may reuse memory freed by an earlier reading and not grow: the limit is set below any growth.
+    expect(await readDocumentText(scannedPdf(jpeg, ...size(jpeg), 2), { maxMemoryBytes: -Infinity })).toEqual({ failure: 'TROP_LOURD' });
     expect(await readDocumentText(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]))).toEqual({ failure: 'ILLISIBLE' });
   }, 90_000);
 });
