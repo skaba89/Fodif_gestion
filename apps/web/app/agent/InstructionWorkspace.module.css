@@ -290,6 +290,35 @@
   border-bottom: 1px solid var(--line);
 }
 
+.scoreCriterion select,
+.scoreCriterion .missingData {
+  grid-column: 1 / -1;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.scoreCriterion select {
+  width: 100%;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.scoreCriterion .missingData {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.scoreCriterion .missingData input {
+  width: 20px;
+  min-height: 20px;
+  padding: 0;
+  flex: none;
+}
+
 .scoreCriterion:last-of-type {
   border-bottom: 0;
 }

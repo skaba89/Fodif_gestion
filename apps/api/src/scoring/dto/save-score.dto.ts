@@ -1,5 +1,7 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+
+export const SCORE_SOURCES = ['PIECE', 'DECLARATION', 'VISITE', 'ENTRETIEN', 'ANALYSE_AGENT'];
 
 export class ScoreAnswerDto {
   @IsString()
@@ -16,6 +18,14 @@ export class ScoreAnswerDto {
   @IsString()
   @MaxLength(1000)
   commentaire?: string;
+
+  @IsOptional()
+  @IsIn(SCORE_SOURCES)
+  provenance?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  donneeManquante?: boolean;
 }
 
 export class SaveScoreDto {

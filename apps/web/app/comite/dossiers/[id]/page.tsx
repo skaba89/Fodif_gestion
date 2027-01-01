@@ -7,6 +7,7 @@ import Button from '../../../_shared/Button';
 import { DossierStatusBadge, RiskBadge } from '../../../_shared/StatusBadge';
 import { humanizeCode } from '../../../_shared/displayLabels';
 import { dossierStatusLabel } from '../../../_shared/dossierStatus';
+import { SCORE_SOURCES } from '../../../../lib/score-sources';
 import portal from '../../../entrepreneur/portal.module.css';
 import styles from '../../../agent/agent.module.css';
 import committee from '../../comite.module.css';
@@ -14,13 +15,15 @@ import committee from '../../comite.module.css';
 type ScoreCriterion = {
   code: string; libelle: string; categorie?: string; poids: number | string;
   scoreObtenu: number | string; scoreMax: number | string; contribution: number | string; commentaire?: string;
+  provenance?: string | null; donneeManquante?: boolean;
 };
 type Dossier = {
   id: string; numeroDossier: string; statut: string; raisonSociale: string; codeFodip: string;
   rccm?: string; nif?: string; nombreEmployes?: number; chiffreAffairesAnnuel?: number | string;
   programmeNom?: string; montantDemande: number | string; apportPersonnel: number | string;
   objetFinancement: string; descriptionProjet?: string; nombreEmploisPrevus: number;
-  score: null | { scoreTotal: number | string; niveauRisque: string; recommandation: string; modeleNom: string; modeleVersion: number; criteres: ScoreCriterion[] };
+  score: null | { scoreTotal: number | string; niveauRisque: string; recommandation: string; modeleNom: string; modeleVersion: number; criteres: ScoreCriterion[];
+    scoreMin?: number | string | null; scoreMax?: number | string | null; resultatFragile?: boolean | null; nombreCalculs?: number };
   documents: Array<{ id: string; typeDocument: string; nomFichier: string; statutVerification: string }>;
   decisions: Array<{ decision: string; montantApprouve?: number | string; tauxInteret?: number | string; dureeMois?: number; commentaire?: string; dateDecision: string }>;
   historique: Array<{ ancienStatut?: string; nouveauStatut: string; commentaire?: string; changedAt: string; acteurNom?: string }>;
@@ -119,13 +122,15 @@ export default function CommitteeApplicationPage({ params }: { params: Promise<{
             <div className={styles.fact}><span>Recommandation</span><strong>{dossier.score.recommandation}</strong></div>
             <div className={styles.fact}><span>Modèle</span><strong>{dossier.score.modeleNom} v{dossier.score.modeleVersion}</strong></div>
           </div>
+          {dossier.score.criteres.some((item) => item.donneeManquante) ? <p className={portal.lead} data-testid="score-range">Selon les données manquantes, le score irait de {dossier.score.scoreMin} à {dossier.score.scoreMax}.{dossier.score.resultatFragile ? ' Le niveau de risque en dépend.' : ''}</p> : null}
+          {dossier.score.nombreCalculs && dossier.score.nombreCalculs > 1 ? <p className={portal.lead}>Score calculé {dossier.score.nombreCalculs} fois.</p> : null}
           <p className={portal.lead}>Le score est explicable et consultatif. Le comité reste seul responsable de la décision finale.</p>
         </> : <p className={portal.lead}>Aucun score disponible.</p>}
       </section>
     </div>
 
     {dossier.score && <section className={`${portal.card} ${portal.tableCard} ${portal.section}`} tabIndex={0} role="region" aria-label="Détail explicable du scoring">
-      <table className={portal.table}><caption>Détail du score présenté au comité</caption><thead><tr><th>Critère</th><th>Note</th><th>Contribution</th><th>Justification</th></tr></thead><tbody>{dossier.score.criteres.map((item) => <tr key={item.code}><td>{item.libelle}</td><td>{item.scoreObtenu}/{item.scoreMax}</td><td>{Number(item.contribution).toFixed(2)}</td><td>{item.commentaire || '—'}</td></tr>)}</tbody></table>
+      <table className={portal.table}><caption>Détail du score présenté au comité</caption><thead><tr><th>Critère</th><th>Note</th><th>Contribution</th><th>Provenance</th><th>Justification</th></tr></thead><tbody>{dossier.score.criteres.map((item) => <tr key={item.code}><td>{item.libelle}</td><td>{item.scoreObtenu}/{item.scoreMax}</td><td>{Number(item.contribution).toFixed(2)}</td><td>{item.provenance ? SCORE_SOURCES[item.provenance] ?? item.provenance : 'Non précisée'}</td><td>{item.donneeManquante ? 'Donnée manquante : ' : ''}{item.commentaire || '—'}</td></tr>)}</tbody></table>
     </section>}
 
     <div className={styles.detailGrid}>

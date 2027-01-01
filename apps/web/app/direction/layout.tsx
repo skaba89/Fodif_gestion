@@ -4,6 +4,7 @@ import { AccountMenu } from '../_shared/AccountMenu';
 const navItems = [
   { label: 'Cockpit national', href: '/direction/tableau-de-bord' },
   { label: 'Indicateurs', href: '/direction/indicateurs' },
+  { label: 'Scoring', href: '/direction/scoring' },
   { label: 'Programmes', href: '/direction/programmes' },
   { label: 'Financements', href: '/direction/financements' },
   { label: 'Visites', href: '/direction/visites' },

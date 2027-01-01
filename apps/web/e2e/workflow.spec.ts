@@ -91,6 +91,15 @@ test.describe('Cycle complet d\'un dossier', () => {
     await expect(page.getByText('Scoring calculé et enregistré.')).toBeVisible();
     await expect(page.getByText(/\/100 · /)).toBeVisible();
 
+    // One figure is missing: the note stays the agent's, and the screen shows how far the total could move.
+    const finance = 'Solidité financière et capacité de remboursement';
+    await scoringForm.getByLabel(`Provenance pour ${finance}`).selectOption('DECLARATION');
+    await scoringForm.getByLabel(`Donnée manquante pour ${finance}`).check();
+    await scoringForm.getByLabel(`Justification pour ${finance}`).fill('Bilan du dernier exercice attendu');
+    await scoringForm.getByRole('button', { name: 'Calculer et enregistrer' }).click();
+    await expect(page.getByTestId('score-range')).toHaveText('Selon les données manquantes, le score irait de 56.00 à 86.00. Le niveau de risque en dépend.');
+    await expect(page.getByText('Calculs précédents (1)')).toBeVisible();
+
     await page.getByLabel('Décision d\'instruction').selectOption('PRET_COMITE');
     await page.getByLabel('Motivation de la décision').fill('Dossier complet, scoring favorable, transmis au comité.');
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
@@ -114,6 +123,8 @@ test.describe('Cycle complet d\'un dossier', () => {
     await page.goto(committeeUrl);
     await expect(page.getByText('Prêt pour le comité', { exact: true })).toBeVisible();
     await expect(page.getByText('80.00/100', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('score-range')).toContainText('de 56.00 à 86.00');
+    await expect(page.getByRole('cell', { name: 'Donnée manquante : Bilan du dernier exercice attendu' })).toBeVisible();
 
     await page.getByLabel('Décision', { exact: true }).selectOption('APPROUVE');
     await expect(page.getByLabel('Montant approuvé (GNF)')).not.toHaveValue('');

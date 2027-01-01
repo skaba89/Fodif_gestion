@@ -1,14 +1,35 @@
 'use strict';
 
-function round(value, decimals = 2) {
-  const factor = 10 ** decimals;
-  return Math.round((value + Number.EPSILON) * factor) / factor;
+// Exact integer arithmetic: with floats, 1.4 % of totals were 0.01 off and could depend on the order of the criteria.
+const SCALE = 10_000n;
+
+/** Decimal with at most 4 places, as an integer number of ten-thousandths; null when it is not one. */
+function units(value) {
+  const match = /^(\d+)(?:\.(\d{1,4}))?$/.exec(String(value));
+  return match ? BigInt(match[1]) * SCALE + BigInt((match[2] ?? '').padEnd(4, '0')) : null;
+}
+
+/** numerator / denominator rounded half up to `decimals` places. */
+function ratio(numerator, denominator, decimals) {
+  const factor = 10n ** BigInt(decimals);
+  return Number((2n * numerator * factor + denominator) / (2n * denominator)) / Number(factor);
 }
 
 function classifyScore(score) {
   if (score >= 75) return { niveauRisque: 'FAIBLE', recommandation: 'FAVORABLE' };
   if (score >= 50) return { niveauRisque: 'MODERE', recommandation: 'FAVORABLE_SOUS_CONDITIONS' };
   return { niveauRisque: 'ELEVE', recommandation: 'DEFAVORABLE' };
+}
+
+/** 100 x sum(note / max x weight) / total weight, rounded once at the very end. */
+function weightedTotal(items, totalWeight, noteOf) {
+  let numerator = 0n;
+  let denominator = 1n;
+  for (const item of items) {
+    numerator = numerator * item.max + 100n * noteOf(item) * item.weight * denominator;
+    denominator *= item.max;
+  }
+  return ratio(numerator, denominator * totalWeight, 2);
 }
 
 function calculateScore(criteria, answers) {
@@ -21,29 +42,44 @@ function calculateScore(criteria, answers) {
     answerByCode.set(answer.code, answer);
   }
 
-  const totalWeight = criteria.reduce((sum, criterion) => sum + Number(criterion.poids), 0);
-  if (!(totalWeight > 0)) throw new Error('Scoring model weight must be positive');
-
-  const details = criteria.map((criterion) => {
+  const items = criteria.map((criterion) => {
     const answer = answerByCode.get(criterion.code);
     if (!answer) throw new Error(`Missing scoring criterion: ${criterion.code}`);
-    const scoreMax = Number(criterion.scoreMax);
-    const scoreObtenu = Number(answer.scoreObtenu);
-    if (!Number.isFinite(scoreObtenu) || scoreObtenu < 0 || scoreObtenu > scoreMax) {
-      throw new Error(`Score outside allowed range for criterion: ${criterion.code}`);
-    }
-    const contribution = (scoreObtenu / scoreMax) * Number(criterion.poids) / totalWeight * 100;
-    return {
-      critereId: criterion.id,
-      code: criterion.code,
-      scoreObtenu: round(scoreObtenu),
-      contribution: round(contribution, 4),
-      commentaire: typeof answer.commentaire === 'string' ? answer.commentaire.trim() : '',
-    };
+    const weight = units(criterion.poids);
+    const max = units(criterion.scoreMax);
+    if (weight === null || max === null || max === 0n) throw new Error(`Invalid scoring model for criterion: ${criterion.code}`);
+    const note = units(answer.scoreObtenu);
+    if (note === null || note > max) throw new Error(`Score outside allowed range for criterion: ${criterion.code}`);
+    const commentaire = typeof answer.commentaire === 'string' ? answer.commentaire.trim() : '';
+    const donneeManquante = answer.donneeManquante === true;
+    if (donneeManquante && commentaire.length < 3) throw new Error(`Une donnée manquante doit être expliquée : ${criterion.code}`);
+    return { criterion, weight, max, note, commentaire, donneeManquante, provenance: answer.provenance ?? null };
   });
+  const totalWeight = items.reduce((sum, item) => sum + item.weight, 0n);
+  if (totalWeight === 0n) throw new Error('Scoring model weight must be positive');
 
-  const scoreTotal = round(details.reduce((sum, detail) => sum + detail.contribution, 0));
-  return { scoreTotal, ...classifyScore(scoreTotal), details };
+  const scoreTotal = weightedTotal(items, totalWeight, (item) => item.note);
+  // What the total could become once the missing data is known: the note itself is never guessed.
+  const scoreMin = weightedTotal(items, totalWeight, (item) => (item.donneeManquante ? 0n : item.note));
+  const scoreMax = weightedTotal(items, totalWeight, (item) => (item.donneeManquante ? item.max : item.note));
+  return {
+    scoreTotal,
+    ...classifyScore(scoreTotal),
+    scoreMin,
+    scoreMax,
+    resultatFragile: classifyScore(scoreMin).niveauRisque !== classifyScore(scoreMax).niveauRisque,
+    details: items.map((item) => ({
+      critereId: item.criterion.id,
+      code: item.criterion.code,
+      poids: String(item.criterion.poids),
+      scoreMax: String(item.criterion.scoreMax),
+      scoreObtenu: ratio(item.note, SCALE, 2),
+      contribution: ratio(100n * item.note * item.weight, item.max * totalWeight, 4),
+      commentaire: item.commentaire,
+      provenance: item.provenance,
+      donneeManquante: item.donneeManquante,
+    })),
+  };
 }
 
 function canScoreApplication(user, application) {
