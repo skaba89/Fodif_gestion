@@ -77,7 +77,10 @@ export class AiGatewayService {
 
   private async run(request: StructuredAiRequest, correlationId: string) {
     if (this.provider === disabledAiProvider) return this.provider.structured(request, correlationId);
-    const quota = await this.quotas.increment('ai-gateway', DAY_MS, this.dailyLimit, 0, 'ai-daily');
+    // The storage forgets every counted call when a block ends: a block shorter than the window would reset the quota.
+    const quota = await this.quotas.increment('ai-gateway', DAY_MS, this.dailyLimit, DAY_MS, 'ai-daily');
+    // No hit counted: the storage is down and lets requests through, but an unlimited external call is not acceptable.
+    if (quota.totalHits < 1 && !quota.isBlocked) return { ok: false as const, failure: 'UNAVAILABLE' as const };
     if (quota.totalHits > this.dailyLimit || quota.isBlocked) return { ok: false as const, failure: 'QUOTA_EXCEEDED' as const };
     return this.provider.structured(request, correlationId);
   }
