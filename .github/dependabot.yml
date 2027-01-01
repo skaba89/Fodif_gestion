@@ -10,8 +10,20 @@ updates:
       interval: weekly
       day: monday
     groups:
+      # Lots séparés : un échec dans une famille ne bloque plus les correctifs des autres (#230
+      # regroupait 36 mises à jour). Une dépendance rejoint le premier groupe qui la reconnaît.
+      opentelemetry:
+        patterns: ["@opentelemetry/*"]
+      nestjs:
+        patterns: ["@nestjs/*"]
+      web-framework:
+        patterns: ["next", "eslint-config-next", "react", "react-dom", "@types/react", "@types/react-dom"]
+      tests:
+        patterns: ["jest", "ts-jest", "@types/jest", "supertest", "@types/supertest", "testcontainers", "@testcontainers/*", "@playwright/test", "@axe-core/playwright"]
+      # Les versions majeures restantes (helmet 9, par exemple) arrivent chacune dans leur propre PR.
       npm-dependencies:
         patterns: ["*"]
+        update-types: [minor, patch]
     # Major TypeScript/ESLint migrations require coordinated source and plugin changes.
     ignore:
       - dependency-name: typescript
@@ -24,7 +36,7 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 10
     labels: [dependencies]
     commit-message:
       prefix: chore(deps)
