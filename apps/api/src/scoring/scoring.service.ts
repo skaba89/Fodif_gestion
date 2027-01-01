@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { AgentApplicationsService } from '../agent-applications/agent-applications.service';
 import { AuthenticatedUser } from '../auth/auth-user.interface';
 import { calculateScore, canScoreApplication } from '../scoring-policy';
 import { SaveScoreDto } from './dto/save-score.dto';
@@ -6,11 +7,10 @@ import { ScoringRepository } from './scoring.repository';
 
 @Injectable()
 export class ScoringService {
-  constructor(private readonly scoring: ScoringRepository) {}
+  constructor(private readonly scoring: ScoringRepository, private readonly applications: AgentApplicationsService) {}
 
-  async get(dossierId: string) {
-    const application = await this.scoring.findApplication(dossierId);
-    if (!application) throw new NotFoundException('Application not found');
+  async get(user: AuthenticatedUser, dossierId: string) {
+    await this.applications.get(user, dossierId);
     const model = await this.scoring.getActiveModel();
     if (!model) throw new NotFoundException('Active scoring model not found');
     return { modele: model, score: await this.scoring.getScore(dossierId) };

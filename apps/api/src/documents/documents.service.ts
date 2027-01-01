@@ -7,6 +7,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { AgentApplicationsService } from '../agent-applications/agent-applications.service';
 import { AuthenticatedUser } from '../auth/auth-user.interface';
 import { canUploadDocument, isAllowedDocumentType, validateDocumentFile } from '../document-policy';
 import { ClamAvService } from './clamav.service';
@@ -23,6 +24,7 @@ export class DocumentsService {
     private readonly documents: DocumentsRepository,
     private readonly storage: DocumentStorageService,
     private readonly clamav: ClamAvService,
+    private readonly applications: AgentApplicationsService,
   ) {}
 
   async listOwn(user: AuthenticatedUser, dossierId: string) {
@@ -77,13 +79,12 @@ export class DocumentsService {
     return document;
   }
 
-  listForReview() {
-    return this.documents.listForReview();
+  listForReview(user: AuthenticatedUser) {
+    return this.documents.listForReview(user.sub);
   }
 
   async downloadForReview(user: AuthenticatedUser, documentId: string): Promise<DownloadedDocument> {
-    const metadata = await this.documents.findById(documentId);
-    if (!metadata) throw new NotFoundException('Document not found');
+    const metadata = await this.findInWorkload(user, documentId);
     const document = await this.downloadVerified(metadata);
     await this.documents.recordAccess(documentId, user.sub, 'DOCUMENT_DOWNLOAD_AGENT');
     return document;
@@ -93,6 +94,7 @@ export class DocumentsService {
     if (statut !== 'VALIDE' && !commentaire?.trim()) {
       throw new BadRequestException('A comment is required when a document is not validated');
     }
+    await this.findInWorkload(user, documentId);
     const result = await this.documents.verify(documentId, user.sub, statut, commentaire?.trim());
     switch (result.outcome) {
       case 'NOT_FOUND':
@@ -107,6 +109,14 @@ export class DocumentsService {
       case 'OK':
         return { id: documentId, statutVerification: statut, verificationComment: commentaire?.trim() ?? null };
     }
+  }
+
+  /** Same boundary as the application itself: an agent handles only the files of their own workload. */
+  private async findInWorkload(user: AuthenticatedUser, documentId: string) {
+    const metadata = await this.documents.findById(documentId);
+    if (!metadata) throw new NotFoundException('Document not found');
+    await this.applications.get(user, metadata.dossierId as string);
+    return metadata;
   }
 
   private async scanForMalware(buffer: Buffer): Promise<void> {

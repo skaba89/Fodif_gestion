@@ -18,8 +18,8 @@ export class ScoringController {
 
   @Get(':id')
   @RequirePermissions('application.read', 'scoring.read')
-  get(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.scoring.get(id);
+  get(@Req() request: AuthenticatedRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.scoring.get(request.user, id);
   }
 
   @Put(':id')

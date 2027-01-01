@@ -44,6 +44,8 @@ Les agents autorisés disposent des contrats API suivants :
 - `GET /api/v1/documents/review/:documentId/download`
 - `POST /api/v1/documents/:documentId/verification`
 
+Ces contrats suivent le périmètre de la fiche dossier : dossiers non attribués, attribués à l'agent ou déjà traités par lui. Les pièces d'un collègue ou d'un brouillon sont refusées (403) et absentes de la liste. La lecture du score suit la même règle.
+
 Les décisions possibles sont `VALIDE`, `REJETE` et `A_COMPLETER`. Un commentaire est obligatoire pour un rejet ou une demande de complément. Uploads, téléchargements et vérifications sont inscrits dans `audit_logs`.
 
 ## Contrôles anti-régression
