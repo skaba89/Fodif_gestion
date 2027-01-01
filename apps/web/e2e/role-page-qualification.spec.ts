@@ -179,6 +179,13 @@ async function login(page: Page, roleCase: RoleCase) {
 }
 
 async function expectAccountPageVisuals(page: Page, routeLabel: string) {
+  // Certaines pages affichent un titre provisoire pendant le chargement, puis le remplacent : mesurer
+  // la page définitive, jamais l'état de chargement ni un titre déjà retiré du document.
+  const loading = page.locator('[role="status"][aria-label^="Chargement"]')
+    .or(page.getByText(/^Chargement.*…$/))
+    .filter({ visible: true });
+  await expect(loading, `${routeLabel} must finish loading`).toHaveCount(0, { timeout: 15_000 });
+
   const headings = page.getByRole('heading', { level: 1 });
   await expect(headings.first()).toBeVisible();
   await expect(headings, `${routeLabel} must expose one clear page title`).toHaveCount(1);
@@ -206,6 +213,7 @@ async function expectAccountPageVisuals(page: Page, routeLabel: string) {
     };
   });
 
+  expect(visual.fontSize, `${routeLabel} H1 was replaced while being measured`).toBeGreaterThan(0);
   const maxTitleSize = visual.viewportWidth <= 620 ? 34 : 42;
   expect(
     visual.fontSize,

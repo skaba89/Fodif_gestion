@@ -8,6 +8,9 @@ async function login(page: import('@playwright/test').Page, email: string, expec
   await page.getByLabel('Mot de passe').fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await expect(page).toHaveURL(expectedPath);
+  // L'URL change avant la fin de la navigation du routeur : sous Firefox, un page.goto immédiat est
+  // alors interrompu (NS_BINDING_ABORTED). Attendre que l'accueil du rôle soit affiché.
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
 }
 
 test.describe('Programmes FODIP — catalogue et administration institutionnelle', () => {
