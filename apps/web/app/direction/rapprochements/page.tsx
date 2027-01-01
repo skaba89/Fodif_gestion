@@ -5,6 +5,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Breadcrumbs from '../../_shared/Breadcrumbs';
 import Pagination from '../../_shared/Pagination';
 import portal from '../../entrepreneur/portal.module.css';
+import StatementImports from './StatementImports';
 import styles from '../../agent/agent.module.css';
 
 type Bank = { id: string; code: string; nom: string };
@@ -119,6 +120,8 @@ export default function BankReconciliationsPage() {
       <article className={`${portal.card} ${styles.metric}`}><strong>{amount(overview?.summary.montantARapprocher ?? 0)}</strong><span>GNF non rapprochés</span></article>
     </section>
     {message && <div className={`${portal.notice} ${portal.section}`} role="status">{message}</div>}
+
+    <StatementImports banks={overview?.banks ?? []} onIntegrated={() => load(1).catch((error) => setMessage(error.message))} />
 
     <section className={`${portal.card} ${portal.formCard} ${portal.section}`}>
       <div className={portal.sectionHeader}><div><h2>Ajouter un mouvement du relevé</h2><p>La référence doit être unique pour la banque sélectionnée. Ce lot traite les opérations en GNF.</p></div></div>
