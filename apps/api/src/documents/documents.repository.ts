@@ -107,6 +107,17 @@ export class DocumentsRepository {
     return result.rows[0] ?? null;
   }
 
+  /** The last real antivirus verdict decides: a later clean check, with corrected signatures, lifts the block. */
+  async isInfected(documentId: string): Promise<boolean> {
+    const result = await this.db.query<{ antivirus: string }>(
+      `SELECT antivirus FROM document_analyses
+       WHERE document_id = $1 AND antivirus IN ('SAIN', 'INFECTE')
+       ORDER BY terminee_at DESC, id LIMIT 1`,
+      [documentId],
+    );
+    return result.rows[0]?.antivirus === 'INFECTE';
+  }
+
   async recordAccess(documentId: string, userId: string, action: string) {
     await this.db.query(
       `INSERT INTO audit_logs (utilisateur_id, action, entity_type, entity_id)

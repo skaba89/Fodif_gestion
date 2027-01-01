@@ -100,6 +100,28 @@ describe('Document analysis (real PostgreSQL + real S3)', () => {
     expect(await analyse(id)).toMatchObject({ motif: 'INTEGRITE', champs: [] });
   }, 60_000);
 
+  it('blocks a file found infected after its upload until a real clean check', async () => {
+    const id = await upload(syntheticPdf([['NIF : 123 456 789']]));
+    await expect(documents.downloadForReview(user, id)).resolves.toMatchObject({ contentType: 'application/pdf' });
+    scan.mockResolvedValueOnce({ scanned: true, infected: true, signature: 'Synthetic' });
+    await analyse(id);
+    const blocked = async () => {
+      await expect(documents.downloadForReview(user, id)).rejects.toThrow(/bloqué/);
+      await expect(documents.verify(user, id, 'VALIDE')).rejects.toThrow(/bloqué/);
+    };
+    await blocked();
+    scan.mockRejectedValueOnce(new Error('down'));
+    await analyse(id);
+    await blocked();
+    scan.mockResolvedValueOnce({ scanned: false });
+    await analyse(id);
+    await blocked();
+    const audit = await integrationDb.pool.query(`SELECT COUNT(*)::int AS n FROM audit_logs WHERE action = 'DOCUMENT_BLOCKED_INFECTED' AND entity_id = $1`, [id]);
+    expect(audit.rows[0].n).toBe(6);
+    await analyse(id);
+    await expect(documents.downloadForReview(user, id)).resolves.toMatchObject({ contentType: 'application/pdf' });
+  }, 60_000);
+
   it('runs one analysis per document, gives a job to one instance only and takes over an abandoned one', async () => {
     const id = await upload(syntheticPdf([['NIF : 123 456 789']]));
     await Promise.all([repository.request(id, agent), repository.request(id, agent)]);

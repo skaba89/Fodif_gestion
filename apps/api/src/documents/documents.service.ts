@@ -74,6 +74,7 @@ export class DocumentsService {
   async downloadOwn(user: AuthenticatedUser, documentId: string): Promise<DownloadedDocument> {
     const metadata = await this.documents.findOwnedById(documentId, this.enterpriseId(user));
     if (!metadata) throw new NotFoundException('Document not found');
+    await this.refuseInfected(documentId, user.sub);
     const document = await this.downloadVerified(metadata);
     await this.documents.recordAccess(documentId, user.sub, 'DOCUMENT_DOWNLOAD_PME');
     return document;
@@ -85,6 +86,7 @@ export class DocumentsService {
 
   async downloadForReview(user: AuthenticatedUser, documentId: string): Promise<DownloadedDocument> {
     const metadata = await this.findInWorkload(user, documentId);
+    await this.refuseInfected(documentId, user.sub);
     const document = await this.downloadVerified(metadata);
     await this.documents.recordAccess(documentId, user.sub, 'DOCUMENT_DOWNLOAD_AGENT');
     return document;
@@ -95,6 +97,7 @@ export class DocumentsService {
       throw new BadRequestException('A comment is required when a document is not validated');
     }
     await this.findInWorkload(user, documentId);
+    if (statut === 'VALIDE') await this.refuseInfected(documentId, user.sub);
     const result = await this.documents.verify(documentId, user.sub, statut, commentaire?.trim());
     switch (result.outcome) {
       case 'NOT_FOUND':
@@ -117,6 +120,13 @@ export class DocumentsService {
     if (!metadata) throw new NotFoundException('Document not found');
     await this.applications.get(user, metadata.dossierId as string);
     return metadata;
+  }
+
+  /** Found infected after the upload, by newer signatures: nobody receives or validates the file any more. */
+  private async refuseInfected(documentId: string, userId: string): Promise<void> {
+    if (!(await this.documents.isInfected(documentId))) return;
+    await this.documents.recordAccess(documentId, userId, 'DOCUMENT_BLOCKED_INFECTED');
+    throw new ConflictException('Fichier bloqué : l’antivirus y a trouvé un virus. Demandez une nouvelle version du document.');
   }
 
   private async scanForMalware(buffer: Buffer): Promise<void> {
