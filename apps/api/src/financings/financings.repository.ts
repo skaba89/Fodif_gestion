@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { PoolClient, QueryResultRow } from 'pg';
 import { addMoney, compareMoney } from '../money';
 import { DatabaseService } from '../database/database.service';
@@ -110,6 +110,7 @@ export class FinancingsRepository {
   ) {
     return this.db.transaction(async (client) => {
       await client.query('SELECT id FROM dossiers_financement WHERE id = $1 FOR UPDATE', [application.dossierId]);
+      await this.assertEnvelopeAvailable(client, application.dossierId, application.montantApprouve);
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO financements (
           numero_financement, dossier_id, entreprise_id, montant_accorde, taux_interet,
@@ -140,6 +141,29 @@ export class FinancingsRepository {
       });
       return financingId;
     });
+  }
+
+  /** Serializes financings of one programme, so two concurrent signatures cannot spend the same balance. */
+  private async assertEnvelopeAvailable(client: PoolClient, dossierId: string, montant: string) {
+    const programme = await client.query<{ id: string; enveloppe: string | null }>(
+      `SELECT programme.id, programme.enveloppe_totale AS enveloppe
+       FROM programmes_fodip programme
+       JOIN dossiers_financement dossier ON dossier.programme_id = programme.id
+       WHERE dossier.id = $1 FOR NO KEY UPDATE OF programme`,
+      [dossierId],
+    );
+    const { id, enveloppe } = programme.rows[0] ?? {};
+    if (!id || enveloppe == null) return;
+    const engaged = await client.query<{ total: string }>(
+      `SELECT COALESCE(SUM(financement.montant_accorde), 0) AS total
+       FROM financements financement
+       JOIN dossiers_financement dossier ON dossier.id = financement.dossier_id
+       WHERE dossier.programme_id = $1`,
+      [id],
+    );
+    if (compareMoney(addMoney(engaged.rows[0].total, montant), enveloppe) > 0) {
+      throw new ConflictException('Enveloppe du programme insuffisante pour ce financement');
+    }
   }
 
   async findById(id: string) {
