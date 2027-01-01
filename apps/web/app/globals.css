@@ -358,7 +358,7 @@ a:focus-visible {
 
 .eyebrow {
   margin: 0 0 5px;
-  color: var(--green);
+  color: var(--green-strong);
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.12em;

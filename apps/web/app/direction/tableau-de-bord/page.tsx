@@ -391,7 +391,7 @@ export default function DirectionDashboardPage() {
           <section className="dashboard-grid lower-grid">
             <article className="panel table-panel">
               <div className="panel-heading"><div><p className="eyebrow">Activité récente</p><h3>Derniers dossiers mis à jour</h3></div></div>
-              <div className="table-wrap">
+              <div className="table-wrap" tabIndex={0} role="region" aria-label="Derniers dossiers mis à jour, tableau défilant">
                 <table>
                   <thead><tr><th>Dossier</th><th>Entreprise</th><th>Région</th><th>Statut</th><th>Score</th><th>Montant</th></tr></thead>
                   <tbody>

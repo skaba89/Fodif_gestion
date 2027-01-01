@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { type Browser, expect, type Page, test } from '@playwright/test';
 
 type PortalId = 'entrepreneur' | 'agent' | 'comite' | 'direction' | 'administration' | 'auditeur' | 'partenaire';
 type RouteCase = { source: string; sample: string; expected?: string };
@@ -143,16 +143,16 @@ const ROLE_CASES: RoleCase[] = [
   },
 ];
 
-// Lecture API par rôle, d'après les permissions accordées par les migrations SQL. SUPER_ADMIN reçoit
-// toutes les permissions et n'est donc pas un témoin de refus.
+// Lecture API par rôle, d'après les permissions des migrations SQL et les rôles exigés par chaque
+// contrôleur. SUPER_ADMIN reçoit toutes les permissions et n'est donc pas un témoin de refus.
 const ANY_ID = '00000000-0000-4000-8000-000000000000';
 const API_READS: Record<string, string[]> = {
   '/api/administration/users': [],
   '/api/administration/summary': [],
   '/api/administration/roles': [],
-  '/api/agent/dossiers': ['AGENT_FODIP', 'ANALYSTE', 'COMITE_FINANCEMENT', 'DIRECTION_FODIP'],
-  '/api/comite/dossiers': ['AGENT_FODIP', 'COMITE_FINANCEMENT'],
-  '/api/auditeur/journal': ['AUDITEUR', 'DIRECTION_FODIP'],
+  '/api/agent/dossiers': ['AGENT_FODIP'],
+  '/api/comite/dossiers': ['COMITE_FINANCEMENT'],
+  '/api/auditeur/journal': ['AUDITEUR'],
   '/api/direction/dashboard': ['ANALYSTE', 'DIRECTION_FODIP'],
   '/api/direction/financements': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
   '/api/direction/financements/eligibles': ['DIRECTION_FODIP'],
@@ -326,13 +326,19 @@ async function expectAuditJourney(page: Page) {
 }
 
 // Panne simulée de l'API d'accueil : seul l'affichage de l'erreur est vérifié ici.
-async function expectVisibleFailure(page: Page, roleCase: RoleCase) {
+async function expectVisibleFailure(signedIn: Page, roleCase: RoleCase, browser: Browser) {
+  // Sous WebKit, les requêtes d'une page contrôlée par le service worker échappent à page.route.
+  // Le service worker ne traite aucune route /api/ : le bloquer ici ne change pas l'écran testé.
+  const context = await browser.newContext({
+    storageState: await signedIn.context().storageState(), serviceWorkers: 'block',
+  });
+  const page = await context.newPage();
   const pattern = HOME_API[roleCase.portal];
   const message = 'Service momentanément indisponible (panne simulée)';
   await page.route(pattern, (route) => route.fulfill({ status: 503, json: { message } }));
   await page.goto(roleCase.home);
   await expect(page.getByText(message).first(), `${roleCase.home} must explain the failure`).toBeVisible();
-  await page.unroute(pattern);
+  await context.close();
 }
 
 async function expectHealthyPage(page: Page, route: RouteCase, apiErrors: string[]) {
@@ -425,7 +431,7 @@ test.describe('Exhaustive route and role qualification', () => {
   });
 
   for (const roleCase of ROLE_CASES) {
-    test(`${roleCase.role} reaches its authorized pages, shared account pages and is rejected by a forbidden portal`, async ({ page }, testInfo) => {
+    test(`${roleCase.role} reaches its authorized pages, shared account pages and is rejected by a forbidden portal`, async ({ page, browser }, testInfo) => {
       test.setTimeout(180_000);
 
       await login(page, roleCase);
@@ -485,7 +491,7 @@ test.describe('Exhaustive route and role qualification', () => {
         if (roleCase.role !== 'SUPER_ADMIN') await expectApiBoundaries(page, roleCase.role);
         if (roleCase.role === 'AUDITEUR') await expectAuditJourney(page);
       }
-      await expectVisibleFailure(page, roleCase);
+      await expectVisibleFailure(page, roleCase, browser);
     });
   }
 });
