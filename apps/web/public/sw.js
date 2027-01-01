@@ -4,6 +4,9 @@
 // rules. Bump CACHE_NAME whenever the app-shell list or the strategy below changes, so old
 // caches are dropped on activate instead of accumulating.
 const CACHE_NAME = 'fodip-shell-v1';
+// Written by lib/field-drafts.ts: the field entry page and its scripts, without any data.
+const FIELD_CACHE = 'fodip-terrain-v1';
+const FIELD_URL = '/saisie-terrain';
 const OFFLINE_URL = '/hors-ligne';
 const APP_SHELL = [
   OFFLINE_URL,
@@ -25,7 +28,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME && key !== FIELD_CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -53,7 +56,9 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     // Network-first for page loads: always prefer the live page, and only fall back to the
     // cached offline shell when the network request itself fails outright.
-    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_URL)));
+    event.respondWith(fetch(request).catch(async () => (
+      (url.pathname === FIELD_URL && await caches.match(FIELD_URL)) || caches.match(OFFLINE_URL)
+    )));
     return;
   }
 
