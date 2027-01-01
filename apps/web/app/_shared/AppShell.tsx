@@ -177,6 +177,8 @@ export default function AppShell({
         }
 
         const session = (await response.json().catch(() => ({}))) as SessionContext;
+        // Leaving the page drops this answer: it says nothing about the person's roles.
+        if (cancelled) return;
         const roles = session.roles ?? [];
         if (!rolesCanAccessPortal(roles, portal)) {
           window.location.replace(resolveRoleHome(roles) ?? '/');

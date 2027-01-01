@@ -111,3 +111,26 @@ test('changing a filter while the previous answer is still arriving does not bre
   await page.getByLabel('au', { exact: true }).fill('2026-12-31');
   await expect(page.locator('[data-kpi-card]').first()).toContainText('Du 01/01/2026 au 31/12/2026');
 });
+
+test('changing page while the session check is still arriving keeps the person in their workspace', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    let first = true;
+    window.fetch = async (input, init) => {
+      const response = await original(input, init);
+      if (!first || !init?.signal || !String(input).endsWith('/api/session/me')) return response;
+      first = false;
+      const dropped = new Promise((_, reject) => { init.signal!.addEventListener('abort', () => reject(new DOMException('dropped', 'AbortError'))); });
+      Object.defineProperty(response, 'json', { value: () => dropped });
+      document.documentElement.dataset.sessionAnswer = 'arriving';
+      return response;
+    };
+  });
+  await login(page, 'agent');
+  await page.goto('/agent/tableau-de-bord');
+  await expect(page.locator('html[data-session-answer="arriving"]')).toBeAttached();
+  await page.getByRole('complementary').getByRole('link', { name: 'Dossiers', exact: true }).click();
+  await expect(page).toHaveURL(/\/agent\/dossiers$/);
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/agent\/dossiers$/);
+});

@@ -11,6 +11,7 @@
 | Les écarts entre Cockpit et Indicateurs n'étaient écrits que dans `docs/51` | Expliqués dans le cockpit, avec un lien vers le détail |
 | Ouvrir un dossier côté Agent téléchargeait chaque pièce affichée et inscrivait dans l'audit un téléchargement que personne n'avait demandé | La pièce n'est téléchargée qu'au clic |
 | Changer deux filtres très vite pouvait faire disparaître le cockpit | La réponse abandonnée est ignorée |
+| Changer de page très vite pouvait renvoyer à l'accueil public | La personne reste dans son espace |
 | Le bandeau de démonstration couvrait la barre de recherche | Il a sa propre bande |
 | Les grands montants et leur unité étaient coupés vers 1 100 pixels de large | Ils rétrécissent avec la carte |
 
