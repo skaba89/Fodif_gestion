@@ -94,6 +94,7 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
     { source: '/entrepreneur/entreprise', sample: '/entrepreneur/entreprise' },
     { source: '/entrepreneur/programmes', sample: '/entrepreneur/programmes' },
     { source: '/entrepreneur/suivi', sample: '/entrepreneur/suivi' },
+    { source: '/entrepreneur/tresorerie', sample: '/entrepreneur/tresorerie' },
     {
       source: '/entrepreneur/suivi/[id]/documents',
       sample: '/entrepreneur/suivi/60000000-0000-4000-8000-000000000003/documents',
@@ -171,6 +172,8 @@ const API_READS: Record<string, string[]> = {
   '/api/partenaire/operations': ['PARTENAIRE_BANCAIRE'],
   '/api/pme/dossiers': ['PME'],
   '/api/pme/entreprise': ['PME'],
+  '/api/pme/tresorerie': ['PME'],
+  '/api/agent/dossiers/60000000-0000-4000-8000-000000000002/tresorerie': ['AGENT_FODIP'],
   '/api/programme-proposals': ['AGENT_FODIP', 'ANALYSTE', 'DIRECTION_FODIP'],
 };
 // Actions sensibles : seuls les refus sont exécutés, avec un identifiant inexistant.
@@ -192,6 +195,8 @@ const API_WRITES: Record<string, string[]> = {
   [`/api/direction/rapprochements/imports/${ANY_ID}/integrate`]: ['DIRECTION_FODIP'],
   '/api/direction/risques/thresholds': ['DIRECTION_FODIP'],
   '/api/direction/risques/snapshots': ['DIRECTION_FODIP'],
+  '/api/pme/tresorerie/consent': ['PME'],
+  '/api/pme/tresorerie/months': ['PME'],
   [`/api/partenaire/financements/${ANY_ID}/decaissements`]: ['PARTENAIRE_BANCAIRE'],
 };
 

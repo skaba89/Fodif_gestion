@@ -5,6 +5,7 @@ const navItems = [
   { label: 'Accueil', href: '/entrepreneur' },
   { label: 'Programmes', href: '/entrepreneur/programmes' },
   { label: 'Mon entreprise', href: '/entrepreneur/entreprise' },
+  { label: 'Trésorerie', href: '/entrepreneur/tresorerie' },
   { label: 'Nouvelle demande', href: '/entrepreneur/demande' },
   { label: 'Mes dossiers', href: '/entrepreneur/suivi' },
   { label: 'Notifications', href: '/notifications' },

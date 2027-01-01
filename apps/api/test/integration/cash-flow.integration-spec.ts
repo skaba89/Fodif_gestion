@@ -1,0 +1,97 @@
+/** Consent, withdrawal and isolation of monthly cash-flow totals, against a real PostgreSQL database. */
+import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { AuthenticatedUser } from '../../src/auth/auth-user.interface';
+import { CashFlowRepository } from '../../src/cash-flow/cash-flow.repository';
+import { CashFlowService } from '../../src/cash-flow/cash-flow.service';
+import { KoraConnector, syntheticKoraConnector } from '../../src/cash-flow/kora-connector';
+import { IntegrationDatabase, startIntegrationDatabase } from './support/database';
+import { seedEditableDossier, seedUser } from './support/fixtures';
+
+describe('Cash-flow sharing (real PostgreSQL)', () => {
+  let integrationDb: IntegrationDatabase;
+  let repository: CashFlowRepository;
+  let service: CashFlowService;
+  let alpha: AuthenticatedUser & { dossierId: string };
+  let beta: AuthenticatedUser & { dossierId: string };
+  const monthlyReport = jest.fn();
+  const connector: KoraConnector = { source: 'KORA_FICTIF', monthlyReport };
+  const MANUAL = { mois: '2026-11', soldeDebut: '100', encaissements: '50.25', decaissements: '200', soldeFin: '-49.75' };
+
+  async function company() {
+    const { entrepriseId, dossierId } = await seedEditableDossier(integrationDb.pool, { statut: 'SOUMIS' });
+    return { sub: (await seedUser(integrationDb.pool)).id, email: 'pme@fodip.test', roles: ['PME'], permissions: [], entrepriseId, dossierId };
+  }
+
+  beforeAll(async () => {
+    integrationDb = await startIntegrationDatabase();
+    repository = new CashFlowRepository(integrationDb.db);
+    service = new CashFlowService(repository, connector);
+  }, 120_000);
+  afterAll(async () => integrationDb.stop());
+  beforeEach(async () => {
+    await integrationDb.reset();
+    monthlyReport.mockReset().mockImplementation(syntheticKoraConnector.monthlyReport);
+    [alpha, beta] = [await company(), await company()];
+  });
+
+  it('reads nothing without consent, and only the consenting company afterwards', async () => {
+    await expect(service.synchronise(alpha)).rejects.toBeInstanceOf(ConflictException);
+    expect(monthlyReport).not.toHaveBeenCalled();
+    await Promise.all([service.consent(alpha), service.consent(alpha)]);
+    expect((await service.synchronise(alpha)).mois).toHaveLength(6);
+    await service.synchronise(alpha);
+    expect((await service.own(alpha)).mois).toHaveLength(6);
+    expect((await service.own(beta)).mois).toEqual([]);
+    expect((await service.forApplication(alpha.dossierId)).mois).toHaveLength(6);
+    expect((await service.forApplication(beta.dossierId)).mois).toEqual([]);
+    expect((await integrationDb.pool.query('SELECT COUNT(*)::INT AS total FROM tresorerie_consentements')).rows[0].total).toBe(1);
+  });
+
+  it('deletes the shared months on withdrawal, keeps the manual ones and the proof without amounts', async () => {
+    await service.consent(alpha);
+    await service.synchronise(alpha);
+    await service.enterManually(alpha, MANUAL);
+    const view = await service.revoke(alpha);
+    expect(view.consentement).toBeNull();
+    expect(view.mois).toMatchObject([{ mois: '2026-11', source: 'MANUEL', soldeFin: '-49.75' }]);
+    await expect(service.synchronise(alpha)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.revoke(alpha)).rejects.toBeInstanceOf(ConflictException);
+    const audit = await integrationDb.pool.query(`SELECT action, new_values FROM audit_logs WHERE entity_type = 'TRESORERIE' ORDER BY created_at, action`);
+    expect(audit.rows.map((row) => row.action)).toEqual(['CASHFLOW_CONSENT_GIVEN', 'CASHFLOW_SHARED_READ', 'CASHFLOW_MANUAL_ENTRY', 'CASHFLOW_CONSENT_REVOKED']);
+    expect(JSON.stringify(audit.rows)).not.toContain('solde');
+  });
+
+  it('writes nothing when the consent is withdrawn while the source is answering', async () => {
+    await service.consent(alpha);
+    monthlyReport.mockImplementationOnce(async (id: string, now: Date) => {
+      await repository.revoke(alpha.entrepriseId!, alpha.sub);
+      return syntheticKoraConnector.monthlyReport(id, now);
+    });
+    await expect(service.synchronise(alpha)).rejects.toBeInstanceOf(ConflictException);
+    expect((await service.own(alpha)).mois).toEqual([]);
+  });
+
+  it('keeps the previous months when the source fails or answers for another company', async () => {
+    await service.consent(alpha);
+    const before = (await service.synchronise(alpha)).mois;
+    monthlyReport.mockRejectedValueOnce(new Error('network'));
+    await expect(service.synchronise(alpha)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    monthlyReport.mockImplementationOnce((_id: string, now: Date) => syntheticKoraConnector.monthlyReport(beta.entrepriseId!, now));
+    await expect(service.synchronise(alpha)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect((await service.own(alpha)).mois).toEqual(before);
+  });
+
+  it('works by hand without Kora, and the database refuses unbalanced or unconsented months', async () => {
+    const manualOnly = new CashFlowService(repository, null);
+    await expect(manualOnly.consent(alpha)).rejects.toBeInstanceOf(ConflictException);
+    await expect(manualOnly.enterManually(alpha, { ...MANUAL, soldeFin: '-49.74' })).rejects.toBeInstanceOf(BadRequestException);
+    expect(await manualOnly.enterManually(alpha, MANUAL)).toMatchObject({ partageDisponible: false, mois: [{ soldeFin: '-49.75' }] });
+    await expect(integrationDb.pool.query('UPDATE tresorerie_mois SET solde_fin = 0')).rejects.toMatchObject({ code: '23514' });
+    await expect(integrationDb.pool.query(`UPDATE tresorerie_mois SET source = 'KORA_FICTIF'`)).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('hides a draft application from the agent', async () => {
+    const draft = await seedEditableDossier(integrationDb.pool);
+    await expect(service.forApplication(draft.dossierId)).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
