@@ -23,6 +23,7 @@ import { DatabaseService } from './database/database.service';
 import { DataRightsModule } from './data-rights/data-rights.module';
 import { DocumentsModule } from './documents/documents.module';
 import { FinancingsModule } from './financings/financings.module';
+import { GuaranteesModule } from './guarantees/guarantees.module';
 import { MetricsModule } from './metrics/metrics.module';
 import { HealthController } from './health/health.controller';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -64,6 +65,7 @@ import { UsersModule } from './users/users.module';
     DataRightsModule,
     DocumentsModule,
     FinancingsModule,
+    GuaranteesModule,
     MetricsModule,
     NotificationsModule,
     PartnerModule,

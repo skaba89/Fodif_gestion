@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { PoolClient, QueryResultRow } from 'pg';
 import { addMoney, compareMoney } from '../money';
 import { DatabaseService } from '../database/database.service';
+import { engagedAmountSql } from '../programs/engaged-amount';
 import { Installment } from '../finance-policy';
 import { ExecuteDisbursementDto } from './dto/execute-disbursement.dto';
 import { ListFinancingsDto } from './dto/list-financings.dto';
@@ -77,6 +78,7 @@ export class FinancingsRepository {
        WHERE portfolio.statut = 'APPROUVE' AND portfolio.decision = 'APPROUVE'
          AND portfolio.montant_approuve > 0 AND decision.duree_mois BETWEEN 1 AND 120
          AND NOT EXISTS (SELECT 1 FROM financements WHERE dossier_id = portfolio.dossier_id)
+         AND NOT EXISTS (SELECT 1 FROM programmes_fodip WHERE id = portfolio.programme_id AND type_produit = 'GARANTIE')
        ORDER BY portfolio.date_decision ASC`,
     );
     return { items: result.rows, total: result.rowCount };
@@ -95,6 +97,7 @@ export class FinancingsRepository {
        WHERE dossier.id = $1 AND dossier.statut = 'APPROUVE' AND decision.decision = 'APPROUVE'
          AND decision.montant_approuve > 0 AND decision.duree_mois BETWEEN 1 AND 120
          AND NOT EXISTS (SELECT 1 FROM financements WHERE dossier_id = dossier.id)
+         AND NOT EXISTS (SELECT 1 FROM programmes_fodip WHERE id = dossier.programme_id AND type_produit = 'GARANTIE')
        LIMIT 1`,
       [id],
     );
@@ -155,11 +158,7 @@ export class FinancingsRepository {
     const { id, enveloppe } = programme.rows[0] ?? {};
     if (!id || enveloppe == null) return;
     const engaged = await client.query<{ total: string }>(
-      `SELECT COALESCE(SUM(financement.montant_accorde), 0) AS total
-       FROM financements financement
-       JOIN dossiers_financement dossier ON dossier.id = financement.dossier_id
-       WHERE dossier.programme_id = $1`,
-      [id],
+      `SELECT ${engagedAmountSql('$1')} AS total`, [id],
     );
     if (compareMoney(addMoney(engaged.rows[0].total, montant), enveloppe) > 0) {
       throw new ConflictException('Enveloppe du programme insuffisante pour ce financement');
