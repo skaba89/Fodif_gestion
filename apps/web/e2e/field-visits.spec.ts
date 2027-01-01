@@ -193,7 +193,7 @@ test('an agent reports a visit through a real outage and a conflict, then the Di
     await relay.cut().catch(() => undefined);
   }
 
-  await page.reload();
+  await page.goto('/direction/visites');
   const received = page.getByTestId('visit').filter({ hasText: purpose });
   await expect(received).toContainText('15 employés');
   await expect(received).toContainText('version 2');

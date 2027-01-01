@@ -38,7 +38,11 @@ describe('SupportPlansController', () => {
     expect(() => controller.own(as())).toThrow(ForbiddenException);
     void controller.confirm(as('mine'), ID);
     expect(repository.confirm).toHaveBeenCalledWith('user', 'mine', ID);
-    await controller.overview();
+    const reader = (role: string) => ({ user: { sub: 'user', roles: [role] } }) as never;
+    repository.plans.mockClear();
+    await expect(controller.overview(reader('ANALYSTE'))).resolves.toMatchObject({ plans: [], choix: null });
+    expect(repository.plans).not.toHaveBeenCalled();
+    await controller.overview(reader('DIRECTION_FODIP'));
     expect(repository.plans).toHaveBeenLastCalledWith({});
   });
 

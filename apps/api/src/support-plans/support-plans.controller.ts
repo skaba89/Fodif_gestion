@@ -27,8 +27,15 @@ function company(user: AuthenticatedUser): string {
 export class SupportPlansController {
   constructor(private readonly plans: SupportPlansRepository) {}
 
+  /** The analyst gets the catalogue and the totals; companies, plans and choices are for the Direction only. */
   @Get()
-  async overview() {
+  @RequireRoles('DIRECTION_FODIP', 'ANALYSTE')
+  @RequirePermissions('support.summary.read')
+  async overview(@Req() request: AuthenticatedRequest) {
+    if (!request.user.roles.includes('DIRECTION_FODIP')) {
+      const [formations, synthese] = await Promise.all([this.plans.trainings(false), this.plans.summary()]);
+      return { plans: [], formations, choix: null, synthese };
+    }
     const [plans, formations, choix, synthese] = await Promise.all([this.plans.plans({}), this.plans.trainings(false), this.plans.choices(), this.plans.summary()]);
     return { plans, formations, choix, synthese };
   }

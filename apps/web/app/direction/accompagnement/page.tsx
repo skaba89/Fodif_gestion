@@ -11,7 +11,8 @@ type Choice = { id: string; nom: string };
 type Overview = {
   plans: SupportPlan[];
   formations: { id: string; titre: string; objectif: string; dureeHeures: number; format: string; actif: boolean }[];
-  choix: { financements: Choice[]; agents: Choice[] };
+  /** Null for a read-only role, which sees the totals and the catalogue. */
+  choix: { financements: Choice[]; agents: Choice[] } | null;
   synthese: { formation: string; prevues: number; suivies: number; absences: number; confirmees: number; heures: number; mesurees: number; atteintes: number }[];
 };
 const BASE = '/api/direction/accompagnement';
@@ -43,12 +44,12 @@ export default function SupportPlansPage() {
     <p className={portal.lead}>Chaque formation appartient à un plan, avec un objectif mesurable. Aucun résultat n’entre dans une décision de financement.</p>
     {message ? <div className={`${portal.notice} ${portal.section}`} role="status">{message}</div> : null}
     {view ? <>
-      <form className={`${portal.card} ${portal.formCard} ${portal.section}`} aria-label="Ouvrir un plan" onSubmit={submit('', 'Plan ouvert.')}><h2>Ouvrir un plan</h2>
+      {view.choix ? <form className={`${portal.card} ${portal.formCard} ${portal.section}`} aria-label="Ouvrir un plan" onSubmit={submit('', 'Plan ouvert.')}><h2>Ouvrir un plan</h2>
         <div className={portal.formGrid}>
           <div className={portal.field}><label htmlFor="plan-financing">Financement</label><select id="plan-financing" name="financementId" required><option value="">Choisir</option>{options(view.choix.financements)}</select></div>
           <div className={portal.field}><label htmlFor="plan-agent">Agent</label><select id="plan-agent" name="agentId" required><option value="">Choisir</option>{options(view.choix.agents)}</select></div>
           <div className={portal.field}><label htmlFor="plan-goal">Objectif du plan</label><input id="plan-goal" name="objectif" required minLength={3} maxLength={500} /></div>
-        </div><Button type="submit" loading={busy}>Ouvrir le plan</Button></form>
+        </div><Button type="submit" loading={busy}>Ouvrir le plan</Button></form> : null}
       {view.plans.map((plan) => <SupportPlanCard key={plan.id} plan={plan}>
         {plan.statut === 'OUVERT' ? <form aria-label="Clore le plan" onSubmit={submit(`/${plan.id}/close`, 'Plan clos.')}>
           <div className={portal.field}><label htmlFor={`bilan-${plan.id}`}>Bilan</label><textarea id={`bilan-${plan.id}`} name="bilan" required minLength={3} maxLength={1000} /></div>
@@ -57,17 +58,17 @@ export default function SupportPlansPage() {
       <section className={`${portal.card} ${portal.tableCard} ${portal.section}`} tabIndex={0} role="region" aria-label="Résultats par formation">
         <table className={portal.table}><caption>Résultats par formation, toutes entreprises réunies</caption><thead><tr><th>Formation</th><th>Prévues</th><th>Suivies</th><th>Absences</th><th>Confirmées</th><th>Heures</th><th>Objectifs atteints sur mesurés</th></tr></thead>
           <tbody>{view.synthese.map((row) => <tr key={row.formation}><td>{row.formation}</td><td>{row.prevues}</td><td>{row.suivies}</td><td>{row.absences}</td><td>{row.confirmees}</td><td>{row.heures}</td><td>{row.mesurees ? `${row.atteintes} sur ${row.mesurees}` : 'non mesuré'}</td></tr>)}</tbody></table>
-        <a className={portal.secondary} href={`${BASE}/export`} download>Exporter en CSV</a>
+        {view.choix ? <a className={portal.secondary} href={`${BASE}/export`} download>Exporter en CSV</a> : null}
       </section>
       <section className={`${portal.card} ${portal.formCard} ${portal.section}`} aria-labelledby="catalogue"><h2 id="catalogue">Catalogue</h2>
-        {view.formations.map((item) => <p key={item.id}><strong>{item.titre}</strong> · {item.dureeHeures} h · {FORMATS[item.format]} · {item.objectif} <Button variant="outline" loading={busy} ariaLabel={`${item.actif ? 'Retirer' : 'Remettre'} : ${item.titre}`} onClick={() => void post(`/trainings/${item.id}/state`, { actif: !item.actif }, 'Catalogue mis à jour.')}>{item.actif ? 'Retirer' : 'Remettre'}</Button></p>)}
-        <form aria-label="Ajouter une formation" onSubmit={submit('/trainings', 'Formation ajoutée.')}>
+        {view.formations.map((item) => <p key={item.id}><strong>{item.titre}</strong> · {item.dureeHeures} h · {FORMATS[item.format]} · {item.objectif} {view.choix ? <Button variant="outline" loading={busy} ariaLabel={`${item.actif ? 'Retirer' : 'Remettre'} : ${item.titre}`} onClick={() => void post(`/trainings/${item.id}/state`, { actif: !item.actif }, 'Catalogue mis à jour.')}>{item.actif ? 'Retirer' : 'Remettre'}</Button> : null}</p>)}
+        {view.choix ? <form aria-label="Ajouter une formation" onSubmit={submit('/trainings', 'Formation ajoutée.')}>
           <div className={portal.formGrid}>
             <div className={portal.field}><label htmlFor="training-title">Titre</label><input id="training-title" name="titre" required minLength={3} maxLength={150} /></div>
             <div className={portal.field}><label htmlFor="training-goal">Ce qu’elle apporte</label><input id="training-goal" name="objectif" required minLength={3} maxLength={500} /></div>
             <div className={portal.field}><label htmlFor="training-hours">Durée (heures)</label><input id="training-hours" name="dureeHeures" type="number" min={1} max={500} required /></div>
             <div className={portal.field}><label htmlFor="training-format">Format</label><select id="training-format" name="format">{Object.entries(FORMATS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
-          </div><Button type="submit" loading={busy}>Ajouter au catalogue</Button></form>
+          </div><Button type="submit" loading={busy}>Ajouter au catalogue</Button></form> : null}
       </section>
     </> : null}
   </main>;

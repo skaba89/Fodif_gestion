@@ -13,7 +13,8 @@
 ## Calcul
 
 Progression = (mesuré − départ) ÷ (cible − départ). Elle peut être négative ou dépasser 100 %. Sans mesure, aucun chiffre.
-La synthèse et l'export ne nomment aucune entreprise ; l'export est tracé.
+La synthèse et l'export ne nomment aucune entreprise ; l'export est tracé. L'Analyste voit le catalogue et la
+synthèse, sans les plans ni l'export.
 
 ## Modules DSIG existants
 
@@ -30,4 +31,4 @@ interne au dépôt : pas de contenu pédagogique, pas de copie de Kora ni d'un a
 
 ## Retour arrière
 
-La migration 043 ajoute trois tables et trois droits. L'ancienne version fonctionne avec elle.
+La migration 043 ajoute trois tables et quatre droits. L'ancienne version fonctionne avec elle.

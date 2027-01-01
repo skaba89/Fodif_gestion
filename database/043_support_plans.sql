@@ -58,12 +58,13 @@ CREATE INDEX IF NOT EXISTS idx_etapes_plan ON accompagnement_etapes(plan_id, dat
 
 INSERT INTO permissions (code, description)
 VALUES ('support.manage', 'Gérer le catalogue de formations et ouvrir ou clore les plans d’accompagnement'),
+       ('support.summary.read', 'Consulter le catalogue de formations et les totaux d’accompagnement'),
        ('support.own.follow', 'Suivre les plans d’accompagnement qui lui sont confiés'),
        ('support.own.read', 'Consulter l’accompagnement de sa propre entreprise et confirmer sa participation')
 ON CONFLICT (code) DO UPDATE SET description = EXCLUDED.description;
 INSERT INTO role_permissions(role_id, permission_id)
 SELECT role.id, permission.id
-FROM (VALUES ('DIRECTION_FODIP', 'support.manage'), ('AGENT_FODIP', 'support.own.follow'), ('PME', 'support.own.read')) AS mapping(role_code, permission_code)
+FROM (VALUES ('DIRECTION_FODIP', 'support.manage'), ('DIRECTION_FODIP', 'support.summary.read'), ('ANALYSTE', 'support.summary.read'), ('AGENT_FODIP', 'support.own.follow'), ('PME', 'support.own.read')) AS mapping(role_code, permission_code)
 JOIN roles role ON role.code = mapping.role_code
 JOIN permissions permission ON permission.code = mapping.permission_code
 ON CONFLICT DO NOTHING;
