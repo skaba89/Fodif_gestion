@@ -6,6 +6,7 @@ import Breadcrumbs from '../../_shared/Breadcrumbs';
 import Button from '../../_shared/Button';
 import { humanizeCode } from '../../_shared/displayLabels';
 import { useToast } from '../../_shared/Toast';
+import BankLines from './BankLines';
 import portal from '../../entrepreneur/portal.module.css';
 
 type ProgramDocument = { code: string; libelle: string; typeDocument: string; obligatoire: boolean; validiteJours?: number | null; ordreAffichage?: number };
@@ -17,7 +18,7 @@ type ProgramVersion = {
   nombreDossiers: number; documents: ProgramDocument[];
 };
 type ProgramSummary = {
-  id: string; code: string; nom: string; description?: string | null; statut: string; enveloppeTotale?: string | null; montantEngage?: string | null;
+  id: string; code: string; nom: string; description?: string | null; statut: string; enveloppeTotale?: string | null; montantEngage?: string | null; typeProduit?: string | null;
   dateDebut?: string | null; dateFin?: string | null; versionActive?: number | null; versionBrouillon?: number | null;
   nombreDossiers: number; nombreDossiersEngages: number;
 };
@@ -25,6 +26,7 @@ type ProgramDetail = ProgramSummary & { versions: ProgramVersion[] };
 type DocumentDraft = { code: string; libelle: string; typeDocument: string; obligatoire: boolean; validiteJours: string };
 
 const DOC_TYPES = ['RCCM', 'NIF', 'BUSINESS_PLAN', 'ETATS_FINANCIERS', 'GARANTIE', 'AUTRE'] as const;
+const PRODUCT_TYPES = ['PRET_DIRECT', 'GARANTIE', 'COFINANCEMENT', 'ASSISTANCE'] as const;
 function numberOrNull(value: string) { return value.trim() === '' ? null : Number(value); }
 function money(value?: string | number | null) { return value == null ? '—' : `${Number(value).toLocaleString('fr-FR')} GNF`; }
 function date(value?: string | null) { return value ? new Date(value).toLocaleDateString('fr-FR') : '—'; }
@@ -110,16 +112,16 @@ export default function ProgramManagement() {
 
 function CreateProgramForm({ busy, onCreated, onError }: { busy: boolean; onCreated: (program: ProgramDetail) => Promise<void>; onError: (message: string) => void }) {
   const [code, setCode] = useState(''); const [nom, setNom] = useState(''); const [description, setDescription] = useState('');
-  const [enveloppe, setEnveloppe] = useState(''); const [min, setMin] = useState(''); const [max, setMax] = useState('');
+  const [enveloppe, setEnveloppe] = useState(''); const [min, setMin] = useState(''); const [max, setMax] = useState(''); const [produit, setProduit] = useState('');
 
   async function submit(event: FormEvent) {
     event.preventDefault(); onError('');
     try {
       const created = await clientApi<ProgramDetail>('/api/direction/programmes', { method: 'POST', body: JSON.stringify({
-        code: code.trim().toUpperCase(), nom, description: description || undefined, enveloppeTotale: numberOrNull(enveloppe),
+        code: code.trim().toUpperCase(), nom, description: description || undefined, enveloppeTotale: numberOrNull(enveloppe), typeProduit: produit || null,
         montantMin: numberOrNull(min), montantMax: numberOrNull(max), documents: [],
       }) });
-      setCode(''); setNom(''); setDescription(''); setEnveloppe(''); setMin(''); setMax(''); await onCreated(created);
+      setCode(''); setNom(''); setDescription(''); setEnveloppe(''); setMin(''); setMax(''); setProduit(''); await onCreated(created);
     } catch (error) { onError(error instanceof Error ? error.message : 'Création impossible'); }
   }
 
@@ -129,6 +131,7 @@ function CreateProgramForm({ busy, onCreated, onError }: { busy: boolean; onCrea
       <div className={portal.field}><label htmlFor="program-code">Code</label><input id="program-code" required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /></div>
       <div className={portal.field}><label htmlFor="program-name">Nom</label><input id="program-name" required value={nom} onChange={(e) => setNom(e.target.value)} /></div>
       <div className={`${portal.field} ${portal.fieldFull}`}><label htmlFor="program-description">Description</label><textarea id="program-description" value={description} onChange={(e) => setDescription(e.target.value)} /></div>
+      <div className={portal.field}><label htmlFor="program-product">Produit financier</label><select id="program-product" value={produit} onChange={(e) => setProduit(e.target.value)}><option value="">À qualifier</option>{PRODUCT_TYPES.map((type) => <option value={type} key={type}>{humanizeCode(type)}</option>)}</select></div>
       <div className={portal.field}><label htmlFor="program-envelope">Enveloppe (GNF)</label><input id="program-envelope" type="number" min="1" value={enveloppe} onChange={(e) => setEnveloppe(e.target.value)} /></div>
       <div className={portal.field}><label htmlFor="program-min">Montant minimum</label><input id="program-min" type="number" min="1" value={min} onChange={(e) => setMin(e.target.value)} /></div>
       <div className={portal.field}><label htmlFor="program-max">Montant maximum</label><input id="program-max" type="number" min="1" value={max} onChange={(e) => setMax(e.target.value)} /></div>
@@ -148,17 +151,29 @@ function ProgramPanel({ detail, busy, action, onUpdated, onError }: {
       <article className={`${portal.card} ${portal.program}`}><h3>{humanizeCode(detail.statut)}</h3><p>Statut · ouverture {date(detail.dateDebut)} → {date(detail.dateFin)}</p></article>
       <article className={`${portal.card} ${portal.program}`}><h3>{money(detail.enveloppeTotale)}</h3><p>Enveloppe · {money(detail.montantEngage)} engagés · {detail.nombreDossiers} dossier(s)</p></article>
       <article className={`${portal.card} ${portal.program}`}><h3>{active ? `V${active.version}` : 'Aucune'}</h3><p>Version active</p></article>
+      <article className={`${portal.card} ${portal.program}`}><h3>{detail.typeProduit ? humanizeCode(detail.typeProduit) : 'À qualifier'}</h3><p>Produit financier</p></article>
     </div>
     <div className={portal.buttonRow}>
       {!draft ? <Button loading={busy} onClick={() => void action(`/api/direction/programmes/${detail.id}/versions`, 'Nouvelle version créée')}>Préparer une nouvelle version</Button> : null}
       {detail.statut === 'ACTIVE' ? <Button variant="outline" onClick={() => void action(`/api/direction/programmes/${detail.id}`, 'Programme clôturé', { method: 'PATCH', body: JSON.stringify({ statut: 'CLOTURE' }) })}>Clôturer</Button> : null}
       {detail.statut !== 'ARCHIVE' ? <Button variant="outline" onClick={() => void action(`/api/direction/programmes/${detail.id}`, 'Programme archivé', { method: 'PATCH', body: JSON.stringify({ statut: 'ARCHIVE' }) })}>Archiver</Button> : null}
     </div>
+    {!detail.typeProduit ? <ProductForm busy={busy} onSave={(typeProduit) => void action(`/api/direction/programmes/${detail.id}`, 'Produit financier enregistré', { method: 'PATCH', body: JSON.stringify({ typeProduit }) })} /> : null}
+    <BankLines programId={detail.id} />
     {draft ? <DraftEditor key={draft.id} programId={detail.id} draft={draft} busy={busy} action={action} onUpdated={onUpdated} onError={onError} /> : null}
     <section className={`${portal.card} ${portal.formCard} ${portal.section}`}><h3>Historique des versions</h3>
       {detail.versions.map((version) => <div className={portal.notice} key={version.id}><strong>V{version.version} · {humanizeCode(version.statut)}</strong><p>{money(version.montantMin)} → {money(version.montantMax)} · {version.documents.length} pièce(s) · {version.nombreDossiers} dossier(s)</p><p>Soumise {date(version.submittedAt)} {version.submittedByEmail ? `par ${version.submittedByEmail}` : ''} · Validée {date(version.approvedAt)} {version.approvedByEmail ? `par ${version.approvedByEmail}` : ''}</p></div>)}
     </section>
   </section>;
+}
+
+function ProductForm({ busy, onSave }: { busy: boolean; onSave: (typeProduit: string) => void }) {
+  const [value, setValue] = useState('');
+  return <form className={`${portal.card} ${portal.formCard} ${portal.section}`} onSubmit={(event) => { event.preventDefault(); onSave(value); }}>
+    <div className={portal.field}><label htmlFor="program-qualify">Qualifier le produit financier</label><select id="program-qualify" required value={value} onChange={(e) => setValue(e.target.value)}><option value="">Choisir un produit</option>{PRODUCT_TYPES.map((type) => <option value={type} key={type}>{humanizeCode(type)}</option>)}</select></div>
+    <p>Le type ne peut plus changer dès qu’un dossier est déposé.</p>
+    <div className={portal.buttonRow}><Button type="submit" variant="outline" loading={busy}>Enregistrer le produit</Button></div>
+  </form>;
 }
 
 function DraftEditor({ programId, draft, busy, action, onUpdated, onError }: {

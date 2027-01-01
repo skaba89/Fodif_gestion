@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { clientApi } from '../../lib/client-api';
 import Breadcrumbs from './Breadcrumbs';
 import Button from './Button';
+import { humanizeCode } from './displayLabels';
 import styles from '../entrepreneur/portal.module.css';
 import catalog from './ProgramCatalog.module.css';
 
@@ -23,6 +24,7 @@ type Program = {
   montantMin?: string | number | null;
   montantMax?: string | number | null;
   enveloppeTotale?: string | number | null;
+  typeProduit?: string | null;
   apportMinPct?: string | number | null;
   ancienneteMinMois?: number | null;
   rccmRequis?: boolean;
@@ -91,6 +93,7 @@ export default function ProgramCatalog({
                 </div>
 
                 <dl className={catalog.facts}>
+                  {program.typeProduit ? <div><dt>Produit</dt><dd>{humanizeCode(program.typeProduit)}</dd></div> : null}
                   <div><dt>Financement</dt><dd>{money(program.montantMin)} → {money(program.montantMax)}</dd></div>
                   {program.enveloppeTotale != null ? <div><dt>Enveloppe indicative</dt><dd>{money(program.enveloppeTotale)}</dd></div> : null}
                   <div><dt>Apport minimum</dt><dd>{program.apportMinPct != null ? `${Number(program.apportMinPct).toLocaleString('fr-FR')} %` : 'Non paramétré'}</dd></div>

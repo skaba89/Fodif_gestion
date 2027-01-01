@@ -16,7 +16,7 @@ export class ProgramsRepository {
       p.description,
       COALESCE(rule.montant_min, p.montant_min) AS "montantMin",
       COALESCE(rule.montant_max, p.montant_max) AS "montantMax",
-      p.enveloppe_totale AS "enveloppeTotale",
+      p.enveloppe_totale AS "enveloppeTotale", p.type_produit AS "typeProduit",
       COALESCE(rule.apport_min_pct, p.apport_min_pct) AS "apportMinPct",
       COALESCE(rule.anciennete_min_mois, p.anciennete_min_mois) AS "ancienneteMinMois",
       COALESCE(rule.rccm_requis, p.rccm_requis) AS "rccmRequis",
@@ -95,7 +95,7 @@ export class ProgramsRepository {
         p.nom,
         p.description,
         p.statut,
-        p.enveloppe_totale AS "enveloppeTotale",
+        p.enveloppe_totale AS "enveloppeTotale", p.type_produit AS "typeProduit",
         p.date_debut AS "dateDebut",
         p.date_fin AS "dateFin",
         active.version AS "versionActive",
@@ -126,7 +126,7 @@ export class ProgramsRepository {
     const programResult = await this.db.query(`
       SELECT
         p.id, p.code, p.nom, p.description, p.statut,
-        p.enveloppe_totale AS "enveloppeTotale",
+        p.enveloppe_totale AS "enveloppeTotale", p.type_produit AS "typeProduit",
         p.date_debut AS "dateDebut", p.date_fin AS "dateFin",
         p.created_at AS "createdAt", p.updated_at AS "updatedAt",
         (SELECT COALESCE(SUM(f.montant_accorde), 0) FROM financements f
@@ -202,15 +202,15 @@ export class ProgramsRepository {
           INSERT INTO programmes_fodip (
             code, nom, description, montant_min, montant_max, enveloppe_totale,
             apport_min_pct, anciennete_min_mois, rccm_requis, nif_requis,
-            sla_instruction_jours, date_debut, date_fin, statut
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'BROUILLON')
+            sla_instruction_jours, date_debut, date_fin, type_produit, statut
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'BROUILLON')
           RETURNING id
         `, [
           dto.code.trim().toUpperCase(), dto.nom.trim(), dto.description ?? null,
           dto.montantMin ?? null, dto.montantMax ?? null, dto.enveloppeTotale ?? null,
           dto.apportMinPct ?? null, dto.ancienneteMinMois ?? null,
           dto.rccmRequis ?? false, dto.nifRequis ?? false, dto.slaInstructionJours ?? null,
-          dto.dateDebut ?? null, dto.dateFin ?? null,
+          dto.dateDebut ?? null, dto.dateFin ?? null, dto.typeProduit ?? null,
         ]);
         const programId = programResult.rows[0].id;
         const versionResult = await client.query<{ id: string }>(`
@@ -249,8 +249,17 @@ export class ProgramsRepository {
         dateDebut: dto.dateDebut === undefined ? current.date_debut : dto.dateDebut,
         dateFin: dto.dateFin === undefined ? current.date_fin : dto.dateFin,
         statut: dto.statut === undefined ? current.statut : dto.statut,
+        typeProduit: dto.typeProduit === undefined ? current.type_produit : dto.typeProduit,
       };
       this.validateDates(next.dateDebut as string | null | undefined, next.dateFin as string | null | undefined);
+      if (current.type_produit && next.typeProduit !== current.type_produit) {
+        const engagedFiles = await client.query(
+          `SELECT 1 FROM dossiers_financement WHERE programme_id = $1 AND statut <> 'BROUILLON' LIMIT 1`, [id],
+        );
+        if (engagedFiles.rows[0]) {
+          throw new ConflictException('Le type de produit ne peut plus changer : des dossiers sont déjà déposés');
+        }
+      }
       if (dto.enveloppeTotale != null) {
         const engaged = await client.query<{ total: string }>(`
           SELECT COALESCE(SUM(f.montant_accorde), 0) AS total FROM financements f
@@ -259,14 +268,21 @@ export class ProgramsRepository {
         if (compareMoney(dto.enveloppeTotale, engaged.rows[0].total) < 0) {
           throw new ConflictException('L’enveloppe ne peut pas être inférieure au montant déjà engagé');
         }
+        const lines = await client.query<{ total: string }>(`
+          SELECT COALESCE(SUM(montant), 0) AS total FROM programme_lignes_bancaires
+          WHERE programme_id = $1 AND statut = 'VALIDEE'
+        `, [id]);
+        if (compareMoney(dto.enveloppeTotale, lines.rows[0].total) < 0) {
+          throw new ConflictException('L’enveloppe ne peut pas être inférieure au total des lignes bancaires validées');
+        }
       }
 
       await client.query(`
         UPDATE programmes_fodip
         SET nom = $2, description = $3, enveloppe_totale = $4,
-            date_debut = $5, date_fin = $6, statut = $7, updated_at = NOW()
+            date_debut = $5, date_fin = $6, statut = $7, type_produit = $8, updated_at = NOW()
         WHERE id = $1
-      `, [id, next.nom, next.description, next.enveloppeTotale, next.dateDebut, next.dateFin, next.statut]);
+      `, [id, next.nom, next.description, next.enveloppeTotale, next.dateDebut, next.dateFin, next.statut, next.typeProduit]);
       await this.audit(client, actorId, 'PROGRAM_UPDATED', 'programme', id, current, next);
       return id;
     });
