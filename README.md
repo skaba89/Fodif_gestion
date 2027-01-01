@@ -2,7 +2,7 @@
 
 Plateforme institutionnelle nationale de gestion, de financement, de suivi et de pilotage des PME accompagnées par le FODIP en Guinée.
 
-> **Statut : plateforme institutionnelle en qualification.** Le socle métier est opérationnel ; l'ouverture en production reste soumise aux portes d'homologation, de sécurité, d'exploitation et de gouvernance décrites dans `docs/26-CADRE-INSTITUTIONNEL.md`.
+> **Statut : plateforme en qualification, propriété de DSIG Consulting.** Nom et logo du FODIP ne sont pas approuvés (DEC-008). Le socle métier est démontrable sur données fictives ; l'ouverture en production reste soumise aux portes d'homologation, de sécurité, d'exploitation et de gouvernance décrites dans `docs/26-CADRE-INSTITUTIONNEL.md`.
 
 ## Vision
 
@@ -164,9 +164,11 @@ L’ajout de `-v` supprime également les données PostgreSQL et MinIO locales.
 - `docs/28-REGISTRE-DECISIONS-HOMOLOGATION.md` — suivi auditable des arbitrages DEC-001 à DEC-013
 - `docs/44` à `docs/55` — modules FODIP Digital 360 : produits, garanties, risques, documents, trésorerie, indicateurs, visites, annuaire, formations, score
 - `docs/56-QUALIFICATION-FINAL99.md` — état de chaque chantier, preuves et avis GO / NO-GO
+- `docs/60` à `docs/64` — performance, sécurité et données, rôles et parcours, sauvegarde et retour arrière, écrans (PR #267, #268, #272, #271, #273)
 - `docs/57-ALIGNEMENT-FODIP.md` — axes publics du FODIP, modules et décisions à obtenir
-- `docs/58-DEMONSTRATION-SYNTHETIQUE.md` — démonstration sur données fictives, Windows compris
-- `docs/59-SYNTHESE-SPONSOR.md` — bénéfices attendus, pilote de 90 jours et prérequis
+- `docs/58-DEMONSTRATION-SYNTHETIQUE.md` — démonstration de 11 min 30 sur données fictives, avec son jeu de données
+- `docs/59-SYNTHESE-SPONSOR.md` — indicateurs à mesurer, offre en quatre lots, pilote de 90 jours et prérequis
+- `docs/demo/` — maquette cliquable et présentation DSIG, sans logo du FODIP
 - `docs/29-CHAINE-RELEASE-OCI.md` — publication, attestation et signature des images de release
 - `docs/templates/` — modèles de décision, recette institutionnelle et comité Go/No-Go
 - `CONTRIBUTING.md` — gouvernance des changements et conditions de fusion
