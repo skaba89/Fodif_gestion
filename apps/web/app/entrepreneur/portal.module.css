@@ -803,7 +803,7 @@
      320px-wide Drawer below it (also plenty of room for an email address). */
 
   .main {
-    width: min(100% - 24px, 1180px);
+    width: min(100% - 24px, 1360px);
     padding-top: 24px;
   }
 
