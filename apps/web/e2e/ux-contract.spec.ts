@@ -1,13 +1,19 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { useNeutralBrand } from './neutral-brand';
 
+const sessions = new Map<string, Awaited<ReturnType<BrowserContext['cookies']>>>();
+
+/** One real login per account for the whole file: each account is allowed five a minute, for every spec together. */
 async function login(page: Page, account: string) {
+  const known = sessions.get(account);
+  if (known) return page.context().addCookies(known);
   const response = await page.request.post('/api/session/login', {
     headers: { origin: new URL(test.info().project.use.baseURL!).origin },
     data: { email: `qualification-${account}@fodip.local`, password: 'FodipDemo2026!' },
   });
   expect(response.ok()).toBeTruthy();
+  sessions.set(account, await page.context().cookies());
 }
 
 for (const [account, home, cards] of [
@@ -31,6 +37,7 @@ test('the cockpit says what its period applies to and where it differs from the 
   const card = (label: string) => page.locator('[data-kpi-card]').filter({ has: page.getByText(label, { exact: true }) });
   await expect(card('Montant décaissé')).toContainText('Toute la période');
   await page.getByLabel('Période — du').fill('2026-01-01');
+  await expect(card('Montant accordé')).toContainText('Depuis le 01/01/2026, selon la date de dépôt du dossier');
   await page.getByLabel('au', { exact: true }).fill('2026-12-31');
   await expect(card('Montant accordé')).toContainText('Du 01/01/2026 au 31/12/2026, selon la date de dépôt du dossier');
   await expect(card('Montant décaissé')).toContainText('selon la date de création du financement');
@@ -81,4 +88,26 @@ test('opening a file does not download its documents: each download is recorded 
   await page.waitForLoadState('networkidle');
   expect(downloads).toEqual([]);
   await expect(open).toHaveAttribute('href', /\/api\/agent\/documents\/.*\/download$/);
+});
+
+test('changing a filter while the previous answer is still arriving does not break the cockpit', async ({ page }) => {
+  // The first filtered answer is dropped while its body is being read: the browser reports it at that moment.
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      const response = await original(input, init);
+      if (!String(input).includes('/api/direction/dashboard?from=') || String(input).includes('to=')) return response;
+      const dropped = new Promise((_, reject) => { init?.signal?.addEventListener('abort', () => reject(new DOMException('dropped', 'AbortError'))); });
+      Object.defineProperty(response, 'json', { value: () => dropped });
+      return response;
+    };
+  });
+  await login(page, 'direction');
+  await page.goto('/direction/tableau-de-bord');
+  await expect(page.locator('[data-kpi-card]').first()).toContainText('Toute la période');
+  const firstAnswer = page.waitForResponse((response) => /dashboard\?from=2026-01-01$/.test(response.url()));
+  await page.getByLabel('Période — du').fill('2026-01-01');
+  await firstAnswer;
+  await page.getByLabel('au', { exact: true }).fill('2026-12-31');
+  await expect(page.locator('[data-kpi-card]').first()).toContainText('Du 01/01/2026 au 31/12/2026');
 });

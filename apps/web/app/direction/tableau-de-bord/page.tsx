@@ -79,6 +79,9 @@ export default function DirectionDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
 
+  // Dates of the figures on screen. The API only returns a period when both dates are given.
+  const [applied, setApplied] = useState({ from: '', to: '' });
+
   const load = useCallback((signal?: AbortSignal) => {
     const params = new URLSearchParams();
     if (regionId) params.set('regionId', regionId);
@@ -96,11 +99,12 @@ export default function DirectionDashboardPage() {
           router.replace('/direction/connexion');
           throw new Error('Session Direction requise.');
         }
-        const body = await response.json().catch(() => ({}));
+        // A request dropped while its answer is being read must not pass for an empty cockpit.
+        const body = await response.json().catch((reason) => { if (signal?.aborted) throw reason; return {}; });
         if (!response.ok) throw new Error(body.message ?? 'Impossible de charger le cockpit.');
         return body as Dashboard;
       })
-      .then((body) => { setDashboard(body); setLastRefreshedAt(new Date()); })
+      .then((body) => { setDashboard(body); setApplied({ from, to }); setLastRefreshedAt(new Date()); })
       .catch((exception) => {
         if (exception instanceof DOMException && exception.name === 'AbortError') return;
         setError(exception instanceof Error ? exception.message : 'Impossible de charger le cockpit.');
@@ -122,10 +126,12 @@ export default function DirectionDashboardPage() {
   }
 
   // The period does not apply to the same date everywhere: the card says so, next to the figure.
-  const applied = dashboard?.period;
-  const shownPeriod = !applied ? 'Toute la période' : `Du ${applied.from.split('-').reverse().join('/')} au ${applied.to.split('-').reverse().join('/')}`;
-  const byDeposit = applied ? `${shownPeriod}, selon la date de dépôt du dossier` : shownPeriod;
-  const byFinancing = applied ? `${shownPeriod}, selon la date de création du financement` : shownPeriod;
+  const shownDate = (value: string) => value.split('-').reverse().join('/');
+  const since = shownDate(applied.from);
+  const until = shownDate(applied.to);
+  const shownPeriod = since && until ? `Du ${since} au ${until}` : since ? `Depuis le ${since}` : until ? `Jusqu’au ${until}` : 'Toute la période';
+  const byDeposit = since || until ? `${shownPeriod}, selon la date de dépôt du dossier` : shownPeriod;
+  const byFinancing = since || until ? `${shownPeriod}, selon la date de création du financement` : shownPeriod;
 
   const maxSectorCases = useMemo(() => Math.max(1, ...(dashboard?.sectors.map((s) => s.dossiers) ?? [1])), [dashboard]);
   const maxProgramAmount = useMemo(() => Math.max(1, ...(dashboard?.programs.map((p) => p.montantDemande) ?? [1])), [dashboard]);

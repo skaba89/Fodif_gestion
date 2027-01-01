@@ -10,6 +10,7 @@
 | La période du cockpit ne disait pas à quelle date elle s'applique | Écrit sous chaque chiffre ; l'export CSV contient la période et la date de calcul |
 | Les écarts entre Cockpit et Indicateurs n'étaient écrits que dans `docs/51` | Expliqués dans le cockpit, avec un lien vers le détail |
 | Ouvrir un dossier côté Agent téléchargeait chaque pièce affichée et inscrivait dans l'audit un téléchargement que personne n'avait demandé | La pièce n'est téléchargée qu'au clic |
+| Changer deux filtres très vite pouvait faire disparaître le cockpit | La réponse abandonnée est ignorée |
 | Le bandeau de démonstration couvrait la barre de recherche | Il a sa propre bande |
 | Les grands montants et leur unité étaient coupés vers 1 100 pixels de large | Ils rétrécissent avec la carte |
 
