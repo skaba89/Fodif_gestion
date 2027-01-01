@@ -54,6 +54,14 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
     { source: '/auditeur', sample: '/auditeur', expected: '/auditeur/tableau-de-bord' },
     { source: '/auditeur/programmes', sample: '/auditeur/programmes' },
     { source: '/auditeur/tableau-de-bord', sample: '/auditeur/tableau-de-bord' },
+    {
+      source: '/auditeur/dossiers/[id]',
+      sample: '/auditeur/dossiers/60000000-0000-4000-8000-000000000002',
+    },
+    {
+      source: '/auditeur/financements/[id]',
+      sample: '/auditeur/financements/80000000-0000-4000-8000-000000000001',
+    },
   ],
   comite: [
     { source: '/comite', sample: '/comite', expected: '/comite/tableau-de-bord' },
@@ -87,7 +95,9 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
     },
   ],
   partenaire: [
-    { source: '/partenaire', sample: '/partenaire', expected: '/partenaire/financements' },
+    { source: '/partenaire', sample: '/partenaire', expected: '/partenaire/tableau-de-bord' },
+    { source: '/partenaire/tableau-de-bord', sample: '/partenaire/tableau-de-bord' },
+    { source: '/partenaire/operations', sample: '/partenaire/operations' },
     { source: '/partenaire/financements', sample: '/partenaire/financements' },
     {
       source: '/partenaire/financements/[id]',
@@ -123,7 +133,7 @@ const ROLE_CASES: RoleCase[] = [
   },
   {
     role: 'PARTENAIRE_BANCAIRE', roleLabel: 'Partenaire bancaire', email: 'qualification-partenaire@fodip.local', portal: 'partenaire',
-    home: '/partenaire/financements', forbidden: '/direction/tableau-de-bord',
+    home: '/partenaire/tableau-de-bord', forbidden: '/direction/tableau-de-bord',
     mobileRoute: '/partenaire/financements/[id]', canReadNotifications: false,
   },
   {
@@ -181,6 +191,18 @@ async function expectAccountPageVisuals(page: Page, routeLabel: string) {
       mainWidth: main?.getBoundingClientRect().width ?? 0,
       viewportWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
+      // Named in the failure message: a bare width says nothing about which element to fix.
+      overflowing: [...document.querySelectorAll('body *')]
+        .filter((element) => {
+          const box = element.getBoundingClientRect();
+          const viewport = document.documentElement.clientWidth;
+          // scrollWidth also catches text spilling out of a box that itself fits the viewport.
+          const spills = element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1
+            && getComputedStyle(element).overflowX === 'visible' && box.left + element.scrollWidth > viewport + 1;
+          return box.width > 0 && (box.right > viewport + 1 || spills);
+        })
+        .slice(-8)
+        .map((element) => `${element.tagName.toLowerCase()}.${element.getAttribute('class') ?? ''} → ${Math.round(element.getBoundingClientRect().left + element.scrollWidth)}px`),
     };
   });
 
@@ -192,7 +214,7 @@ async function expectAccountPageVisuals(page: Page, routeLabel: string) {
   expect(visual.mainWidth, `${routeLabel} main content must stay inside the viewport`).toBeLessThanOrEqual(visual.viewportWidth + 1);
   expect(
     visual.scrollWidth,
-    `${routeLabel} must not create page-level horizontal overflow (${visual.scrollWidth}px > ${visual.viewportWidth}px)`,
+    `${routeLabel} must not create page-level horizontal overflow (${visual.scrollWidth}px > ${visual.viewportWidth}px): ${visual.overflowing.join(' | ')}`,
   ).toBeLessThanOrEqual(visual.viewportWidth + 1);
 }
 

@@ -35,12 +35,27 @@ test.describe('Espace Administration institutionnel', () => {
       const row = page.getByRole('row', { name: new RegExp(email) });
       await expect(row).toContainText('Jamais connecté');
 
-      const accountTableRegion = page.getByRole('region', { name: 'Tableau, défilement horizontal sur petit écran' });
-      const tableOverflow = await accountTableRegion.evaluate((region) => ({
-        clientWidth: region.clientWidth,
-        scrollWidth: region.scrollWidth,
-      }));
-      expect(tableOverflow.scrollWidth, 'Desktop account governance table should fit without persistent horizontal scrolling').toBeLessThanOrEqual(tableOverflow.clientWidth + 1);
+      // Le tableau défile volontairement sur petit écran ; il doit tenir en entier sur ordinateur.
+      if ((page.viewportSize()?.width ?? 1280) >= 1280) {
+        const accountTableRegion = page.getByRole('region', { name: 'Tableau, défilement horizontal sur petit écran' });
+        const tableOverflow = await accountTableRegion.evaluate((region) => ({
+          clientWidth: region.clientWidth,
+          scrollWidth: region.scrollWidth,
+        }));
+        expect(tableOverflow.scrollWidth, 'Desktop account governance table should fit without persistent horizontal scrolling').toBeLessThanOrEqual(tableOverflow.clientWidth + 1);
+      }
+
+      // Retirer le rôle PME efface aussitôt le rattachement à l'entreprise.
+      const enterprise = row.getByLabel(`Entreprise PME de ${email}`);
+      await expect(enterprise).toBeDisabled();
+      await row.locator('summary').click();
+      const pmeRole = row.getByRole('group', { name: `Rôles de ${email}` }).getByRole('checkbox', { name: /PME/ });
+      await pmeRole.check();
+      await enterprise.selectOption({ index: 1 });
+      await expect(enterprise).not.toHaveValue('');
+      await pmeRole.uncheck();
+      await expect(enterprise).toHaveValue('');
+      await expect(enterprise).toBeDisabled();
 
       await page.goto('/administration/journal');
       await page.getByLabel('Action', { exact: true }).selectOption('CREATE_USER');

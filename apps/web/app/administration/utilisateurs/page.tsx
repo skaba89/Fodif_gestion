@@ -36,6 +36,13 @@ function roleSummary(codes: string[], roles: Role[]) {
   return `${labels[0]} +${labels.length - 1}`;
 }
 
+function formatLastLogin(lastLoginAt?: string | null) {
+  if (!lastLoginAt) return 'Jamais connecté';
+  const date = new Date(lastLoginAt);
+  if (Number.isNaN(date.getTime())) return 'Jamais connecté';
+  return date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 export default function UsersAdministrationPage() {
   const [users, setUsers] = useState<User[]>([]); const [roles, setRoles] = useState<Role[]>([]);
   const [enterprises, setEnterprises] = useState<Enterprise[]>([]); const [partnerBanks, setPartnerBanks] = useState<PartnerBank[]>([]);
@@ -100,6 +107,14 @@ export default function UsersAdministrationPage() {
   }
 
   function patchLocal(id: string, values: Partial<User>) { setUsers((current) => current.map((item) => item.id === id ? { ...item, ...values } : item)); }
+  // Un périmètre PME ou banque ne survit jamais au retrait du rôle qui le justifie.
+  function patchRoles(user: User, nextRoles: string[]) {
+    patchLocal(user.id, {
+      roles: nextRoles,
+      entrepriseId: nextRoles.includes('PME') ? user.entrepriseId : null,
+      partenaireBancaireId: nextRoles.includes('PARTENAIRE_BANCAIRE') ? user.partenaireBancaireId : null,
+    });
+  }
   async function save(user: User) {
     setMessage('');
     const response = await fetch(`/api/administration/users/${user.id}`, {
@@ -214,14 +229,14 @@ export default function UsersAdministrationPage() {
       </div>
       <div className={styles.tableScroller}><table className={portal.table}><thead><tr><th>Utilisateur</th><th>Dernier accès</th><th>Rôles</th><th>Rattachement</th><th>Sécurité</th><th>Actions</th><th>Droits des personnes</th></tr></thead><tbody>{users.map((user) => <tr key={user.id}>
         <td><div className={styles.userIdentity}><span className={styles.userAvatar} aria-hidden="true">{userInitials(user)}</span><div><strong>{user.prenom} {user.nom}</strong><span className={styles.userEmail}>{user.email}</span></div></div></td>
-        <td>{user.lastLoginAt ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(user.lastLoginAt)) : 'Jamais connecté'}</td>
+        <td className={styles.lastLoginCell}>{formatLastLogin(user.lastLoginAt)}</td>
         <td>
           <details className={styles.roleEditor}>
             <summary>{roleSummary(user.roles, roles)}</summary>
-            <div className={styles.roleOptions}>
+            <div className={styles.roleOptions} role="group" aria-label={`Rôles de ${user.email}`}>
               {roles.map((role) => {
                 const checked = user.roles.includes(role.code);
-                return <label key={role.code}><input type="checkbox" checked={checked} onChange={(event) => patchLocal(user.id, { roles: event.target.checked ? Array.from(new Set([...user.roles, role.code])) : user.roles.filter((code) => code !== role.code) })} /><span>{role.nom}</span></label>;
+                return <label key={role.code}><input type="checkbox" checked={checked} onChange={(event) => patchRoles(user, event.target.checked ? Array.from(new Set([...user.roles, role.code])) : user.roles.filter((code) => code !== role.code))} /><span>{role.nom}</span></label>;
               })}
             </div>
           </details>

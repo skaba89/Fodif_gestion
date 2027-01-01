@@ -88,7 +88,8 @@ export default function AppShell({
   }, [navItems, searchQuery]);
 
   const mobileNavItems = useMemo(() => {
-    if (navItems.length <= 4) return navItems;
+    // Three destinations plus « Plus »: a four-item portal must not end up with five slots.
+    if (navItems.length <= 3) return navItems;
     const selected: AppShellNavItem[] = [];
     const add = (item?: AppShellNavItem) => {
       if (item && !selected.some((candidate) => candidate.href === item.href) && selected.length < 3) selected.push(item);
