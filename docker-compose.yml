@@ -59,10 +59,14 @@ services:
     restart: "no"
 
   minio:
-    # MinIO publishes the same community release images on Quay. Docker Hub stopped resolving
-    # minio/minio reliably in CI in Sep 2026; keep the release pin unchanged and move only the
-    # registry host so local Compose and Testcontainers exercise the same server version.
-    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    # Neither Docker Hub nor Quay serves minio/minio anonymously any more (both answer 401 -
+    # confirmed 2026-12-31, the root cause of every red integration/Docker CI job since Sep 2026).
+    # Chainguard's public build of the same server (RELEASE.2026-09-22T19-25-18Z) replaces it,
+    # pinned by digest because its only public tag is the mutable `latest`. It runs as uid 65532:
+    # a minio_data volume created by the former root image needs `chown -R 65532:65532` once.
+    # Keep in sync with apps/api/test/integration/support/storage.ts (scripts/check-docker.py
+    # enforces it).
+    image: cgr.dev/chainguard/minio@sha256:ae73835075ee168f1745cc28d4cf5bbd6a5973e5609b2b2593280aaa495ea113
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
