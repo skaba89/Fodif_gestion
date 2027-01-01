@@ -12,7 +12,7 @@ interface AuthenticatedRequest extends Request { user: AuthenticatedUser }
 
 @ApiTags('agent-applications')
 @ApiBearerAuth()
-@RequireRoles('AGENT_FODIP', 'SUPER_ADMIN')
+@RequireRoles('AGENT_FODIP')
 @Controller('agent/applications')
 export class AgentApplicationsController {
   constructor(private readonly applications: AgentApplicationsService) {}

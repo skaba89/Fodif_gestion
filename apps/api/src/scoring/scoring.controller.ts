@@ -11,7 +11,7 @@ interface AuthenticatedRequest extends Request { user: AuthenticatedUser }
 
 @ApiTags('scoring')
 @ApiBearerAuth()
-@RequireRoles('AGENT_FODIP', 'SUPER_ADMIN')
+@RequireRoles('AGENT_FODIP')
 @Controller('scoring/applications')
 export class ScoringController {
   constructor(private readonly scoring: ScoringService) {}

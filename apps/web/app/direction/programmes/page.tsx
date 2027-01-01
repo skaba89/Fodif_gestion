@@ -30,7 +30,7 @@ export default function DirectionProgramsPage() {
     );
   }
 
-  if (roles.includes('DIRECTION_FODIP') || roles.includes('SUPER_ADMIN')) {
+  if (roles.includes('DIRECTION_FODIP')) {
     return <ProgramManagement />;
   }
 

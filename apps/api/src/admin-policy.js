@@ -17,6 +17,8 @@ function validateUserScope(roles, entrepriseId, partenaireBancaireId) {
   if (normalized.length === 0) return 'At least one role is required';
   const isPme = normalized.includes('PME');
   const isPartnerBank = normalized.includes('PARTENAIRE_BANCAIRE');
+  // Separation of duties: the technical administrator never also holds a business role.
+  if (normalized.includes('SUPER_ADMIN') && normalized.length > 1) return 'SUPER_ADMIN_ROLE_EXCLUSIVE';
   if (isPme && !entrepriseId) return 'PME_ENTERPRISE_SCOPE_REQUIRED';
   if (isPartnerBank && !partenaireBancaireId) return 'PARTENAIRE_BANK_SCOPE_REQUIRED';
   if (!isPme && entrepriseId) return 'PME_ENTERPRISE_SCOPE_NOT_ALLOWED';

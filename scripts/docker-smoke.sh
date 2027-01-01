@@ -135,9 +135,18 @@ direction_token=$(LOGIN_RESPONSE="$direction_login" python -c \
 # Axe E5 (docs/14-ROADMAP-SAAS-PREMIUM.md, intégrité financière) - maker-checker : la personne qui
 # exécute un décaissement ne peut plus être celle qui l'a planifié (voir
 # financings.repository.ts#executeDisbursement). direction@fodip.local planifie ci-dessous
-# (« maker ») ; admin@fodip.local (SUPER_ADMIN, qui porte aussi disbursement.manage - voir
-# database/007_financing_operations.sql) confirme l'exécution plus loin (« checker ») - identifiants
-# de démonstration réutilisés en avance sur le bloc d'administration qui les utilise déjà ensuite.
+# (« maker ») ; un second compte Direction confirme l'exécution plus loin (« checker »).
+# SUPER_ADMIN n'a plus aucun droit métier (database/032_super_admin_separation_of_duties.sql) :
+# sa tentative doit être refusée.
+checker_login=$(curl --fail --silent \
+  --request POST \
+  --header 'content-type: application/json' \
+  --data '{"email":"qualification-direction@fodip.local","password":"FodipDemo2026!"}' \
+  http://localhost:4000/api/v1/auth/login)
+
+checker_token=$(LOGIN_RESPONSE="$checker_login" python -c \
+  'import json, os; print(json.loads(os.environ["LOGIN_RESPONSE"])["accessToken"])')
+
 admin_login=$(curl --fail --silent \
   --request POST \
   --header 'content-type: application/json' \
@@ -178,9 +187,18 @@ planned_response=$(curl --fail --silent \
 disbursement_id=$(PLANNED_RESPONSE="$planned_response" python -c \
   'import json, os; print(json.loads(os.environ["PLANNED_RESPONSE"])["disbursements"][-1]["id"])')
 
-curl --fail --silent \
+admin_execute_status=$(curl --silent \
   --request POST \
   --header "authorization: Bearer $admin_token" \
+  --header 'content-type: application/json' \
+  --data "{\"dateEffective\":\"$current_date\",\"referenceBancaire\":\"SMOKE-DEC-ADMIN\"}" \
+  "http://localhost:4000/api/v1/financings/$financing_id/disbursements/$disbursement_id/execute" \
+  --output /dev/null --write-out '%{http_code}')
+test "$admin_execute_status" = "403"
+
+curl --fail --silent \
+  --request POST \
+  --header "authorization: Bearer $checker_token" \
   --header 'content-type: application/json' \
   --data "{\"dateEffective\":\"$current_date\",\"referenceBancaire\":\"SMOKE-DEC-001\"}" \
   "http://localhost:4000/api/v1/financings/$financing_id/disbursements/$disbursement_id/execute" \
@@ -235,8 +253,7 @@ pme_notifications_after=$(curl --fail --silent \
 PME_NOTIFICATIONS="$pme_notifications_after" python -c \
   'import json, os; body=json.loads(os.environ["PME_NOTIFICATIONS"]); assert body["unread"] == 0; assert body["items"] == []'
 
-# admin_token: logged in earlier, above, to act as the maker-checker "checker" on the disbursement
-# execution step.
+# admin_token: logged in earlier, above.
 roles_response=$(curl --fail --silent \
   --header "authorization: Bearer $admin_token" \
   http://localhost:4000/api/v1/administration/roles)

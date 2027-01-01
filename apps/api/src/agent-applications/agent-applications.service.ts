@@ -52,7 +52,6 @@ export class AgentApplicationsService {
     agentResponsableId?: string | null;
     historique?: Array<{ utilisateurId?: string | null }>;
   }): boolean {
-    if (user.roles.includes('SUPER_ADMIN')) return true;
     if (dossier.agentResponsableId === user.sub) return true;
     if (!dossier.agentResponsableId && canClaimApplication(dossier)) return true;
     return dossier.historique?.some((entry) => entry.utilisateurId === user.sub) ?? false;

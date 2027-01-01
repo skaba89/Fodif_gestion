@@ -25,17 +25,17 @@ export const PORTAL_ACCESS: Record<PortalId, PortalAccessRule> = {
   agent: {
     loginHref: LOGIN_HREF,
     homeHref: '/agent/tableau-de-bord',
-    allowedRoles: ['AGENT_FODIP', 'SUPER_ADMIN'],
+    allowedRoles: ['AGENT_FODIP'],
   },
   comite: {
     loginHref: LOGIN_HREF,
     homeHref: '/comite/tableau-de-bord',
-    allowedRoles: ['COMITE_FINANCEMENT', 'SUPER_ADMIN'],
+    allowedRoles: ['COMITE_FINANCEMENT'],
   },
   direction: {
     loginHref: LOGIN_HREF,
     homeHref: '/direction/tableau-de-bord',
-    allowedRoles: ['DIRECTION_FODIP', 'ANALYSTE', 'SUPER_ADMIN'],
+    allowedRoles: ['DIRECTION_FODIP', 'ANALYSTE'],
   },
   administration: {
     loginHref: LOGIN_HREF,

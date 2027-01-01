@@ -63,7 +63,7 @@ flowchart TD
 | `POST` | `/api/v1/financings/:id/repayments` | `repayment.manage` |
 | `POST` | `/api/v1/financings/:id/impact` | `impact.manage` |
 
-Les opérations d’écriture sont réservées à `DIRECTION_FODIP` et `SUPER_ADMIN`. Le profil `ANALYSTE` conserve un accès en lecture selon ses permissions.
+Les opérations d’écriture sont réservées à `DIRECTION_FODIP`. Le profil `ANALYSTE` conserve un accès en lecture selon ses permissions.
 
 ## Interface Direction
 

@@ -161,10 +161,24 @@ describe('Programme references and hierarchical proposals (real PostgreSQL)', ()
     expect(grants).toContain('ANALYSTE:program.propose');
     expect(grants).toContain('DIRECTION_FODIP:program.propose');
     expect(grants).toContain('DIRECTION_FODIP:program.approve');
-    expect(grants).toContain('SUPER_ADMIN:program.propose');
+    expect(grants).not.toContain('SUPER_ADMIN:program.propose');
+    expect(grants).not.toContain('SUPER_ADMIN:program.approve');
     expect(grants).not.toContain('AGENT_FODIP:program.approve');
     expect(grants).not.toContain('ANALYSTE:program.approve');
     expect(grants).not.toContain('PME:program.propose');
     expect(grants).not.toContain('PARTENAIRE_BANCAIRE:program.propose');
+  });
+
+  it('leaves the technical administrator with read and administration permissions only', async () => {
+    const { rows } = await integrationDb.pool.query<{ code: string }>(`
+      SELECT p.code FROM role_permissions rp
+      JOIN roles r ON r.id = rp.role_id
+      JOIN permissions p ON p.id = rp.permission_id
+      WHERE r.code = 'SUPER_ADMIN'
+    `);
+    const codes = rows.map((row) => row.code);
+    expect(codes).toEqual(expect.arrayContaining(['user.manage', 'role.read', 'audit.read', 'communications.reminders.run']));
+    // Every declared permission that is neither a read nor platform administration is a business operation.
+    expect(codes.filter((code) => !code.endsWith('.read')).sort()).toEqual(['communications.reminders.run', 'user.manage']);
   });
 });

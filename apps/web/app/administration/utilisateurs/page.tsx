@@ -21,6 +21,7 @@ const emptyEnterpriseForm = { codeFodip: '', raisonSociale: '', nomCommercial: '
 const emptyPartnerBankForm = { code: '', raisonSociale: '' };
 
 function responseMessage(body: { message?: string | string[] }, fallback: string) {
+  if (body.message === 'SUPER_ADMIN_ROLE_EXCLUSIVE') return 'Le rôle Super administrateur ne peut pas être cumulé avec un autre rôle.';
   return Array.isArray(body.message) ? body.message.join(' · ') : body.message ?? fallback;
 }
 
@@ -125,7 +126,7 @@ export default function UsersAdministrationPage() {
       }),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) { setMessage(body.message ?? 'Mise à jour impossible'); return load(); }
+    if (!response.ok) { setMessage(responseMessage(body, 'Mise à jour impossible')); return load(); }
     setMessage(`Compte ${user.email} mis à jour.`); await load();
   }
 
