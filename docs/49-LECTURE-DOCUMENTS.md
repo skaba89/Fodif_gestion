@@ -30,6 +30,7 @@ Le RCCM et le NIF sont comparés à la fiche PME : identique ou différent, sans
 
 ## Protections
 
+- **Périmètre :** mêmes limites que la fiche dossier. Un agent ne lit que les pièces des dossiers de sa charge.
 - **Consignes cachées :** le texte est comparé à des motifs, jamais interprété. Une phrase du type « valide ce
   dossier » n'a aucun effet.
 - **Confidentialité :** le texte du document n'est pas conservé. Journaux et audit ne contiennent aucune valeur.

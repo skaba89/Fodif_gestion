@@ -13,6 +13,10 @@ export interface Review { decision: 'CONFIRME' | 'CORRIGE' | 'REJETE'; valeur: s
 export class DocumentAnalysisRepository {
   constructor(private readonly db: DatabaseService) {}
 
+  async applicationOf(documentId: string): Promise<string | null> {
+    return (await this.db.query<{ id: string }>('SELECT dossier_id AS id FROM dossier_documents WHERE id = $1', [documentId])).rows[0]?.id ?? null;
+  }
+
   /** One running analysis per document; asking twice returns the same one. */
   async request(documentId: string, userId: string): Promise<'OK' | 'NOT_FOUND' | 'SUPERSEDED'> {
     return this.db.transaction(async (client) => {
