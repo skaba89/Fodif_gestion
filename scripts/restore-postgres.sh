@@ -35,7 +35,17 @@ if [ "$TARGET_DB" = "$LIVE_DB" ] && [ -z "$FORCE" ]; then
   exit 1
 fi
 
-docker compose exec -T postgres pg_restore \
+if [ -f "$DUMP_FILE.sha256" ]; then
+  if [ "$(sha256sum < "$DUMP_FILE" | cut -d' ' -f1)" != "$(cut -d' ' -f1 "$DUMP_FILE.sha256")" ]; then
+    echo "Refusing to restore '$DUMP_FILE': it does not match its checksum (truncated or corrupted)." >&2
+    exit 1
+  fi
+else
+  echo "Warning: no checksum next to '$DUMP_FILE', its integrity was not verified." >&2
+fi
+
+# One transaction: --clean drops everything first, so a failure half-way must leave the target untouched.
+docker compose exec -T postgres pg_restore --single-transaction \
   --username "${POSTGRES_USER:-fodip}" \
   --dbname "$TARGET_DB" \
   --no-owner --no-privileges --clean --if-exists \

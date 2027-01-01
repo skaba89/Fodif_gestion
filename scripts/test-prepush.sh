@@ -25,6 +25,11 @@ bash -n scripts/docker-smoke.sh
 bash -n scripts/backup-postgres.sh
 bash -n scripts/restore-postgres.sh
 bash -n scripts/test-backup-restore.sh
+bash -n scripts/resilience-lib.sh
+bash -n scripts/test-rollback.sh
+bash -n scripts/test-outage.sh
+node --check scripts/business-check.mjs
+node --check apps/api/scripts/object-storage.js
 bash -n apps/api/scripts/start-render.sh
 sh -n apps/web/scripts/start-web.sh
 if APP_ENV=PROD DEMO_MODE=true sh apps/web/scripts/start-web.sh >/dev/null 2>&1; then
