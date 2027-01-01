@@ -12,6 +12,6 @@ import { DocumentsService } from './documents.service';
   imports: [AgentApplicationsModule],
   controllers: [DocumentsController],
   providers: [DocumentsRepository, DocumentStorageService, DocumentsService, ClamAvService, DocumentAnalysisRepository, DocumentAnalysisService],
-  exports: [DocumentStorageService],
+  exports: [DocumentStorageService, ClamAvService],
 })
 export class DocumentsModule {}

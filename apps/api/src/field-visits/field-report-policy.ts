@@ -9,6 +9,7 @@ export function reportProblem(report: VisitReportDto, today: string): string | n
   if (report.emploisFemmes != null && (report.nombreEmployes == null || report.emploisFemmes > report.nombreEmployes)) {
     return 'Le nombre de femmes ne peut pas dépasser le nombre d’employés';
   }
+  if (report.photos && !report.accordPhotos) return 'Confirmez l’accord de l’entreprise pour les photos';
   const pairs: [string, boolean, unknown][] = [
     ['les emplois', jobs, report.preuveEmploi],
     ['le chiffre d’affaires', report.chiffreAffaires != null, report.preuveCa],

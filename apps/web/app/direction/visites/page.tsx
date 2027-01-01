@@ -6,7 +6,7 @@ import Breadcrumbs from '../../_shared/Breadcrumbs';
 import Button from '../../_shared/Button';
 import portal from '../../entrepreneur/portal.module.css';
 
-type Report = { dateVisite: string; periode: string; nombreEmployes: number | null; emploisFemmes: number | null; emploisCrees: number | null; preuveEmploi: string | null; chiffreAffaires: string | null; preuveCa: string | null; productionLocale: string | null; preuveProduction: string | null; commentaire: string | null };
+type Report = { dateVisite: string; periode: string; nombreEmployes: number | null; emploisFemmes: number | null; emploisCrees: number | null; preuveEmploi: string | null; chiffreAffaires: string | null; preuveCa: string | null; productionLocale: string | null; preuveProduction: string | null; commentaire: string | null; photos: string[] };
 type Visit = { id: string; statut: string; revision: number; objet: string; motif: string | null; datePrevue: string; numeroFinancement: string; raisonSociale: string; agent: string; rapport: Report | null };
 type Listing = { total: number; page: number; pages: number; visites: Visit[] };
 type Choice = { id: string; nom: string };
@@ -24,6 +24,7 @@ export default function FieldVisitsPage() {
   const [statut, setStatut] = useState('');
   const [form, setForm] = useState(EMPTY);
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [shown, setShown] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -80,7 +81,12 @@ export default function FieldVisitsPage() {
           {visit.rapport.chiffreAffaires && visit.rapport.preuveCa ? <li>Chiffre d’affaires : {amount(visit.rapport.chiffreAffaires)} GNF ({PROOF[visit.rapport.preuveCa]})</li> : null}
           {visit.rapport.productionLocale && visit.rapport.preuveProduction ? <li>Production locale : {amount(visit.rapport.productionLocale)} GNF ({PROOF[visit.rapport.preuveProduction]})</li> : null}
           {visit.rapport.commentaire ? <li>{visit.rapport.commentaire}</li> : null}
+          {visit.rapport.photos.length ? <li>{visit.rapport.photos.length} photo(s){choices ? '. Chaque consultation est tracée.' : ', visibles par la Direction seulement'}</li> : null}
         </ul> : null}
+        {choices ? visit.rapport?.photos.map((photo, index) => shown.includes(photo)
+          // eslint-disable-next-line @next/next/no-img-element -- private file, must not go through the image optimiser
+          ? <p key={photo}><img src={`${BASE}/photos/${photo}`} alt={`Photo ${index + 1} de la visite, non décrite`} style={{ maxWidth: '100%', maxHeight: 480 }} onError={() => { setShown((current) => current.filter((item) => item !== photo)); setMessage('La photo ne peut pas être affichée.'); }} /></p>
+          : <div key={photo} className={portal.buttonRow}><Button variant="outline" onClick={() => setShown((current) => [...current, photo])}>Voir la photo {index + 1}</Button></div>) : null}
         {choices && !['VALIDEE', 'ANNULEE'].includes(visit.statut) ? <>
           <div className={portal.field}><label htmlFor={`reason-${visit.id}`}>Motif du renvoi ou de l’annulation</label><input id={`reason-${visit.id}`} maxLength={500} value={reasons[visit.id] ?? ''} onChange={(event) => { const { value } = event.target; setReasons((current) => ({ ...current, [visit.id]: value })); }} /></div>
           <div className={portal.buttonRow}>

@@ -7,7 +7,8 @@ const ID = '11111111-1111-4111-8111-111111111111';
 
 describe('FieldVisitsController', () => {
   const repository = { list: jest.fn(), choices: jest.fn(), mine: jest.fn(), plan: jest.fn(), report: jest.fn(), validate: jest.fn(), close: jest.fn() };
-  const controller = new FieldVisitsController(repository as unknown as FieldVisitsRepository);
+  const photos = { add: jest.fn(), report: jest.fn(), read: jest.fn() };
+  const controller = new FieldVisitsController(repository as unknown as FieldVisitsRepository, photos as never);
   const request = { user: { sub: 'user' } } as never;
   const report: VisitReportDto = { cle: ID, revision: 0, dateVisite: '2026-06-10', periode: '2026-05-31', consentement: true, nombreEmployes: 3, preuveEmploi: 'CONSTAT' };
   beforeEach(() => jest.clearAllMocks());
@@ -16,12 +17,23 @@ describe('FieldVisitsController', () => {
     void controller.mine(request);
     void controller.report(request, ID, report);
     expect(repository.mine).toHaveBeenCalledWith('user');
-    expect(repository.report).toHaveBeenCalledWith('user', ID, report);
+    expect(photos.report).toHaveBeenCalledWith('user', ID, report);
   });
 
   it('stores nothing when a figure has no proof', () => {
     expect(() => controller.report(request, ID, { ...report, preuveEmploi: undefined })).toThrow(BadRequestException);
-    expect(repository.report).not.toHaveBeenCalled();
+    expect(() => controller.report(request, ID, { ...report, photos: 1 })).toThrow(/accord/);
+    expect(photos.report).not.toHaveBeenCalled();
+  });
+
+  it('serves a photo that no browser or proxy may keep', async () => {
+    photos.read.mockResolvedValue(Buffer.from('image'));
+    const response = { set: jest.fn() };
+    await controller.photo(request, response as never, ID);
+    void controller.addPhoto(request, ID, { cle: ID, numero: 1 });
+    expect(response.set).toHaveBeenCalledWith(expect.objectContaining({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store' }));
+    expect(photos.read).toHaveBeenCalledWith('user', ID);
+    expect(photos.add).toHaveBeenCalledWith('user', ID, { cle: ID, numero: 1 }, undefined);
   });
 
   it('decides on the version that was read, and separates a return from a cancellation', () => {

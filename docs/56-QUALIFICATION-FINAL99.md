@@ -67,7 +67,7 @@ Seuil proposé, à valider : 95 % des lectures sous 2 s avec 20 utilisateurs. De
 | P08 Relevés bancaires | #250 | PASS | Formats réels des banques ; frais et écarts (DEC-005) |
 | P09 Trésorerie Kora | #255 | PASS sur données inventées | Connexion réelle BLOCKED : convention |
 | P10 Indicateurs | #257 | PASS | Définitions à valider ; le cockpit a les siennes |
-| P11 Visites | #258 | PASS sur Chromium | Photos et indicateurs verts non livrés ; téléphone réel NOT RUN |
+| P11 Visites | #258, lot photos | PASS sur Chromium | Indicateurs verts : liste du FODIP ; téléphone réel NOT RUN |
 | P12 Annuaire | #259 | PASS | DEC-012 |
 | P13 Formations | #260 | PASS | Catalogue et preuves acceptées |
 | P14 Qualification | #263 | PASS pour la partie technique | Tous les contrôles BLOCKED ci-dessus |

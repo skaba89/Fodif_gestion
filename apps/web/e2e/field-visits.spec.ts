@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { expect, type Page, test } from '@playwright/test';
@@ -135,6 +136,10 @@ test('an agent reports a visit through a real outage and a conflict, then the Di
     await agent.getByLabel('Nombre d’employés').fill('12');
     await agent.getByLabel('Preuve pour les emplois').selectOption('CONSTAT');
     await agent.getByLabel('Observations, sans nom de personne').fill('OBSERVATION-SECRETE');
+    // A synthetic phone photo, stored lying down and carrying phone metadata.
+    await agent.getByLabel('Ajouter une photo').setInputFiles(path.resolve(__dirname, '../../api/test/fixtures/photo-telephone.jpg'));
+    await expect(agent.getByAltText('Photo 1 du brouillon')).toBeVisible();
+    await agent.getByLabel(/a accepté ces photos/).check();
     await agent.getByLabel(/a accepté la collecte/).check();
     await agent.getByRole('button', { name: 'Enregistrer le brouillon' }).click();
     await expect(agent.getByText(/Brouillon chiffré et enregistré/)).toBeVisible();
@@ -143,6 +148,7 @@ test('an agent reports a visit through a real outage and a conflict, then the Di
     const device = await deviceContent(agent);
     expect(device.drafts).toBe(1);
     expect(device.text).not.toContain('OBSERVATION-SECRETE');
+    expect(device.text).not.toContain('data:image');
     expect(device.text).not.toContain(CODE);
     expect(device.cached.filter((path) => path.startsWith('/api/'))).toEqual([]);
 
@@ -197,6 +203,12 @@ test('an agent reports a visit through a real outage and a conflict, then the Di
   const received = page.getByTestId('visit').filter({ hasText: purpose });
   await expect(received).toContainText('15 employés');
   await expect(received).toContainText('version 2');
+  // Shown upright, and stored without what the phone had written in it.
+  const served = page.waitForResponse((response) => /\/visites\/photos\//.test(response.url()));
+  await received.getByRole('button', { name: 'Voir la photo 1' }).click();
+  expect((await (await served).body()).includes('Exif')).toBe(false);
+  const shown = received.getByAltText(/Photo 1 de la visite/);
+  await expect.poll(() => shown.evaluate((image: HTMLImageElement) => image.naturalWidth > image.naturalHeight)).toBe(true);
   await received.getByRole('button', { name: 'Valider' }).click();
   await expect(page.getByText('Rapport validé et ajouté au suivi d’impact.')).toBeVisible();
   await expect(received).toContainText('Validée');

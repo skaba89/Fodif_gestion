@@ -1,10 +1,13 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Request } from 'express';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { Request, Response } from 'express';
+import { memoryStorage } from 'multer';
 import { AuthenticatedUser } from '../auth/auth-user.interface';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { RequireRoles } from '../common/decorators/roles.decorator';
-import { ListVisitsDto, PlanVisitDto, VisitReasonDto, VisitReportDto, VisitRevisionDto } from './dto/field-visit.dto';
+import { ListVisitsDto, MAX_PHOTO_BYTES, PlanVisitDto, VisitPhotoDto, VisitReasonDto, VisitReportDto, VisitRevisionDto } from './dto/field-visit.dto';
+import { FieldPhotosService } from './field-photos.service';
 import { reportProblem } from './field-report-policy';
 import { FieldVisitsRepository } from './field-visits.repository';
 
@@ -16,7 +19,7 @@ interface AuthenticatedRequest extends Request { user: AuthenticatedUser }
 @RequirePermissions('impact.manage')
 @Controller('field-visits')
 export class FieldVisitsController {
-  constructor(private readonly visits: FieldVisitsRepository) {}
+  constructor(private readonly visits: FieldVisitsRepository, private readonly photos: FieldPhotosService) {}
 
   @Get()
   @RequireRoles('DIRECTION_FODIP', 'ANALYSTE', 'AUDITEUR')
@@ -41,7 +44,25 @@ export class FieldVisitsController {
   report(@Req() request: AuthenticatedRequest, @Param('id', new ParseUUIDPipe()) id: string, @Body() dto: VisitReportDto) {
     const problem = reportProblem(dto, new Date().toISOString().slice(0, 10));
     if (problem) throw new BadRequestException(problem);
-    return this.visits.report(request.user.sub, id, dto);
+    return this.photos.report(request.user.sub, id, dto);
+  }
+
+  @Post(':id/photos')
+  @HttpCode(204)
+  @RequireRoles('AGENT_FODIP')
+  @RequirePermissions('visit.own.report')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_PHOTO_BYTES, files: 1 } }))
+  addPhoto(@Req() request: AuthenticatedRequest, @Param('id', new ParseUUIDPipe()) id: string, @Body() dto: VisitPhotoDto, @UploadedFile() file?: Express.Multer.File) {
+    return this.photos.add(request.user.sub, id, dto, file);
+  }
+
+  /** The Direction only, because a photo can show people: read-only roles see how many there are. */
+  @Get('photos/:photoId')
+  async photo(@Req() request: AuthenticatedRequest, @Res({ passthrough: true }) response: Response, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
+    const photo = await this.photos.read(request.user.sub, photoId);
+    response.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+    return new StreamableFile(photo);
   }
 
   @Post(':id/validate')

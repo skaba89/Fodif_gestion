@@ -218,6 +218,7 @@ const API_WRITES: Record<string, string[]> = {
   '/api/direction/visites': ['DIRECTION_FODIP'],
   [`/api/direction/visites/${ANY_ID}/validate`]: ['DIRECTION_FODIP'],
   [`/api/agent/visites/${ANY_ID}/report`]: ['AGENT_FODIP'],
+  [`/api/agent/visites/${ANY_ID}/photos`]: ['AGENT_FODIP'],
   '/api/direction/risques/thresholds': ['DIRECTION_FODIP'],
   '/api/direction/risques/snapshots': ['DIRECTION_FODIP'],
   '/api/pme/tresorerie/consent': ['PME'],
