@@ -7,13 +7,14 @@
  * out. Every test here runs the real FinancingsService + FinancingsRepository + DatabaseService
  * against a disposable postgres:16.10-alpine container (see support/database.ts).
  */
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { AuthenticatedUser } from '../../src/auth/auth-user.interface';
 import { IdempotencyService } from '../../src/common/idempotency.service';
 import { FinancingsRepository } from '../../src/financings/financings.repository';
 import { FinancingsService } from '../../src/financings/financings.service';
 import { ProgramsRepository } from '../../src/programs/programs.repository';
-import { seedEligibleDossier, seedUser } from './support/fixtures';
+import { seedEligibleDossier, seedPartnerBank, seedUser } from './support/fixtures';
 import { IntegrationDatabase, startIntegrationDatabase } from './support/database';
 
 describe('Financings lifecycle (real PostgreSQL)', () => {
@@ -115,6 +116,20 @@ describe('Financings lifecycle (real PostgreSQL)', () => {
         `SELECT action FROM audit_logs WHERE entity_type = 'FINANCEMENT' AND entity_id = $1`, [financing.id],
       );
       expect(audit.rows.map((row) => row.action)).toContain('CREATE_FINANCING');
+    });
+
+    it('designates an active bank, which then sees the financing, and refuses any other', async () => {
+      const [bank, other] = [await seedPartnerBank(integrationDb.pool), await seedPartnerBank(integrationDb.pool)];
+      await integrationDb.pool.query('UPDATE partenaires_bancaires SET actif = FALSE WHERE id = $1', [other.id]);
+      const dossier = await seedEligibleDossier(integrationDb.pool);
+      const dates = { dateSignature: '2026-09-02', dateDebut: '2026-10-01' };
+      expect((await service.listEligibleApplications()).banques).toEqual([expect.objectContaining({ id: bank.id })]);
+      for (const banqueId of [other.id, randomUUID()]) {
+        await expect(service.createFromApplication(user, dossier.dossierId, { ...dates, banqueId })).rejects.toBeInstanceOf(BadRequestException);
+      }
+      const financing = await service.createFromApplication(user, dossier.dossierId, { ...dates, banqueId: bank.id });
+      expect((await integrationDb.pool.query('SELECT banque_partenaire_id AS id FROM financements WHERE id = $1', [financing.id])).rows).toEqual([{ id: bank.id }]);
+      expect((await integrationDb.pool.query(`SELECT new_values->>'banqueId' AS id FROM audit_logs WHERE action = 'CREATE_FINANCING'`)).rows).toEqual([{ id: bank.id }]);
     });
 
     it('rejects a dossier that is not APPROUVE (forbidden state)', async () => {

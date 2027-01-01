@@ -232,16 +232,6 @@ const API_WRITES: Record<string, string[]> = {
   [`/api/partenaire/financements/${ANY_ID}/decaissements`]: ['PARTENAIRE_BANCAIRE'],
 };
 
-const HOME_API: Record<PortalId, string> = {
-  administration: '**/api/administration/summary*',
-  agent: '**/api/agent/dossiers/summary*',
-  auditeur: '**/api/auditeur/**',
-  comite: '**/api/comite/dossiers/summary*',
-  direction: '**/api/direction/dashboard*',
-  entrepreneur: '**/api/pme/**',
-  partenaire: '**/api/partenaire/dashboard*',
-};
-
 function discoverPageRoutes(directory: string, relative = ''): string[] {
   const routes: string[] = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -386,19 +376,25 @@ async function expectAuditJourney(page: Page) {
   await expect(page.locator('main form'), 'The auditor must stay read-only').toHaveCount(0);
 }
 
-// Panne simulée de l'API d'accueil : seul l'affichage de l'erreur est vérifié ici.
-async function expectVisibleFailure(signedIn: Page, roleCase: RoleCase, browser: Browser) {
+// Panne simulée de toute l'API, session exceptée : chaque page visitée doit l'expliquer.
+async function expectVisibleFailure(signedIn: Page, routes: RouteCase[], browser: Browser) {
   // Sous WebKit, les requêtes d'une page contrôlée par le service worker échappent à page.route.
   // Le service worker ne traite aucune route /api/ : le bloquer ici ne change pas l'écran testé.
   const context = await browser.newContext({
     storageState: await signedIn.context().storageState(), serviceWorkers: 'block',
   });
   const page = await context.newPage();
-  const pattern = HOME_API[roleCase.portal];
   const message = 'Service momentanément indisponible (panne simulée)';
-  await page.route(pattern, (route) => route.fulfill({ status: 503, json: { message } }));
-  await page.goto(roleCase.home);
-  await expect(page.getByText(message).first(), `${roleCase.home} must explain the failure`).toBeVisible();
+  let failed = 0;
+  await page.route(/\/api\/(?!session\/)/, (route) => { failed += 1; return route.fulfill({ status: 503, json: { message } }); });
+  for (const { sample } of routes) {
+    failed = 0;
+    await page.goto(sample);
+    await expect(page.locator('h1').first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    // A page that asked nothing has nothing to explain.
+    if (failed) await expect.soft(page.getByText(message).first(), `${sample} must explain the failure`).toBeVisible();
+  }
   await context.close();
 }
 
@@ -459,8 +455,7 @@ test.describe('Exhaustive route and role qualification', () => {
     }
   });
 
-  test('every protected page rejects an unauthenticated browser', async ({ context }, testInfo) => {
-    test.skip(testInfo.project.name !== 'chromium', 'The shared session guard is engine- and viewport-independent.');
+  test('every protected page rejects an unauthenticated browser', async ({ context }) => {
     test.setTimeout(120_000);
     await context.clearCookies();
     const samples = [
@@ -481,14 +476,14 @@ test.describe('Exhaustive route and role qualification', () => {
     }
   });
 
-  test('every protected API rejects a request without a session', async ({ request }, testInfo) => {
-    test.skip(testInfo.project.name !== 'chromium', 'The API guard is engine- and viewport-independent.');
-    for (const endpoint of Object.keys(API_READS)) {
-      expect.soft((await request.get(endpoint)).status(), `GET ${endpoint}`).toBe(401);
-    }
-    for (const endpoint of Object.keys(API_WRITES)) {
-      expect.soft((await request.post(endpoint, { data: {} })).status(), `POST ${endpoint}`).toBe(401);
-    }
+  test('every protected API rejects a request without a session', async ({ page }) => {
+    await page.goto('/connexion');
+    // Sent by the page itself, as the application would: each engine adds its own headers.
+    const answers = await page.evaluate(([reads, writes]) => Promise.all([
+      ...reads.map(async (url) => [`GET ${url}`, (await fetch(url)).status] as const),
+      ...writes.map(async (url) => [`POST ${url}`, (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status] as const),
+    ]), [Object.keys(API_READS), Object.keys(API_WRITES)]);
+    expect(answers.filter(([, status]) => status !== 401)).toEqual([]);
   });
 
   for (const roleCase of ROLE_CASES) {
@@ -552,7 +547,7 @@ test.describe('Exhaustive route and role qualification', () => {
         if (roleCase.role !== 'SUPER_ADMIN') await expectApiBoundaries(page, roleCase.role);
         if (roleCase.role === 'AUDITEUR') await expectAuditJourney(page);
       }
-      await expectVisibleFailure(page, roleCase, browser);
+      await expectVisibleFailure(page, routes, browser);
     });
   }
 });
