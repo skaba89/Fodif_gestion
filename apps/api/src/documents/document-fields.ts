@@ -3,13 +3,18 @@
  * fixed patterns, never interpreted, so a sentence addressed to a machine has no effect.
  * A result states what is written, never that the document is authentic or fraudulent.
  */
-export const ENGINE_VERSION = 'regles-1';
+export const ENGINE_VERSION = 'regles-1+ocr-1';
+
+// On 108 degraded synthetic scans, every well-formed wrong value had a figure below this confidence.
+const CERTAIN_SCAN = 92;
 
 export type FieldCode = 'RCCM' | 'NIF' | 'DATE_IMMATRICULATION' | 'CHIFFRE_AFFAIRES' | 'TOTAL_BILAN' | 'RESULTAT_NET';
 export interface ReadField {
   code: FieldCode; valeur: string | null; page: number | null;
   confiance: 'ELEVEE' | 'MOYENNE' | 'FAIBLE' | 'ABSENTE'; formatValide: boolean;
   coherence: 'CONCORDE' | 'DIFFERENT' | 'NON_COMPARABLE';
+  /** OCR: recognised on a scan. Never ELEVEE, and the agent must type it again to confirm it. */
+  lecture: 'TEXTE' | 'OCR';
 }
 export interface KnownCompany { rccm: string | null; nif: string | null }
 
@@ -70,26 +75,30 @@ export function normalizeFieldValue(code: FieldCode, raw: string): string | null
   return readAmount(`${value.replace(/^(-?\d+)\.(\d{1,2})$/, '$1,$2')} GNF`);
 }
 
-export function readFields(typeDocument: string, pages: string[], company: KnownCompany): ReadField[] {
+export function readFields(typeDocument: string, pages: string[], company: KnownCompany, scans: (number[] | null)[] = []): ReadField[] {
   return (EXPECTED[typeDocument] ?? ['RCCM', 'NIF']).map((code) => {
-    const found: { valeur: string; page: number; valid: boolean }[] = [];
+    const found: { valeur: string; page: number; valid: boolean; scan: number | null }[] = [];
     pages.forEach((text, index) => {
-      for (const line of text.split(/\r?\n/)) {
+      for (const [row, line] of text.split(/\r?\n/).entries()) {
         const match = LABELS[code].exec(line);
         const raw = (match?.[1] ?? match?.[2])?.trim();
         if (!raw) continue;
         const value = READERS[code](raw);
-        found.push({ valeur: value ?? raw.slice(0, 60), page: index + 1, valid: value !== null });
+        found.push({ valeur: value ?? raw.slice(0, 60), page: index + 1, valid: value !== null, scan: scans[index] ? scans[index][row] ?? 0 : null });
       }
     });
     const valid = found.filter((item) => item.valid);
     const best = valid[0] ?? found[0];
-    if (!best) return { code, valeur: null, page: null, confiance: 'ABSENTE', formatValide: false, coherence: 'NON_COMPARABLE' };
+    if (!best) return { code, valeur: null, page: null, confiance: 'ABSENTE', formatValide: false, coherence: 'NON_COMPARABLE', lecture: 'TEXTE' };
     const known = code === 'RCCM' ? company.rccm : code === 'NIF' ? company.nif : null;
+    const several = new Set(valid.map((item) => item.valeur)).size > 1;
     return {
       code, valeur: best.valeur, page: best.page, formatValide: best.valid,
       // Two different values for one field: the document contradicts itself, a person must choose.
-      confiance: !best.valid ? 'FAIBLE' : new Set(valid.map((item) => item.valeur)).size > 1 ? 'MOYENNE' : 'ELEVEE',
+      confiance: !best.valid ? 'FAIBLE'
+        : best.scan !== null ? (several || best.scan < CERTAIN_SCAN ? 'FAIBLE' : 'MOYENNE')
+          : several ? 'MOYENNE' : 'ELEVEE',
+      lecture: best.scan !== null ? 'OCR' : 'TEXTE',
       coherence: !known || !best.valid ? 'NON_COMPARABLE'
         : identifier(known).replace(/^RCCM/, '') === identifier(best.valeur) ? 'CONCORDE' : 'DIFFERENT',
     };
