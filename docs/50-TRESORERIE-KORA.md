@@ -26,6 +26,8 @@ chiffres sont inventés et marqués « données fictives ». Par défaut, le par
 - Un retrait pendant une lecture empêche l'enregistrement.
 - L'audit ne contient aucun montant.
 
+Seul l'agent dont la charge contient un dossier de l'entreprise peut lire ses totaux.
+
 ## Panne ou incohérence
 
 Rien n'est enregistré et les mois précédents restent, avec leur date d'arrêté. Délai maximal : 10 s. La saisie

@@ -22,11 +22,6 @@ export class CashFlowRepository {
        FROM tresorerie_mois WHERE entreprise_id = $1 ORDER BY tresorerie_mois.mois DESC, source LIMIT 48`, [companyId])).rows;
   }
 
-  async companyOfApplication(dossierId: string): Promise<string | null> {
-    return (await this.db.query<{ id: string }>(
-      `SELECT entreprise_id AS id FROM dossiers_financement WHERE id = $1 AND statut <> 'BROUILLON'`, [dossierId])).rows[0]?.id ?? null;
-  }
-
   async consent(companyId: string, userId: string, source: string): Promise<void> {
     await this.db.transaction(async (client) => {
       const inserted = await client.query<{ id: string }>(

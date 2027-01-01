@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { AgentApplicationsService } from '../agent-applications/agent-applications.service';
 import { AuthenticatedUser } from '../auth/auth-user.interface';
 import { checkMonth, missingMonths, parseReport } from './cash-flow-contract';
 import { CashFlowRepository } from './cash-flow.repository';
@@ -17,7 +18,11 @@ function withTimeout<T>(work: Promise<T>): Promise<T> {
 export class CashFlowService {
   private readonly logger = new Logger(CashFlowService.name);
 
-  constructor(private readonly cashFlow: CashFlowRepository, @Inject(KORA_CONNECTOR) private readonly kora: KoraConnector | null) {}
+  constructor(
+    private readonly cashFlow: CashFlowRepository,
+    @Inject(KORA_CONNECTOR) private readonly kora: KoraConnector | null,
+    private readonly applications: AgentApplicationsService,
+  ) {}
 
   async own(user: AuthenticatedUser) {
     const companyId = this.companyId(user);
@@ -25,10 +30,10 @@ export class CashFlowService {
     return { partageDisponible: this.kora !== null, consentement, mois, moisManquants: missingMonths(mois, new Date()) };
   }
 
-  async forApplication(dossierId: string) {
-    const companyId = await this.cashFlow.companyOfApplication(dossierId);
-    if (!companyId) throw new NotFoundException('Dossier introuvable');
-    const mois = await this.cashFlow.months(companyId);
+  /** Same boundary as the application itself: only the agent whose workload holds it. */
+  async forApplication(user: AuthenticatedUser, dossierId: string) {
+    const { entrepriseId } = await this.applications.get(user, dossierId);
+    const mois = await this.cashFlow.months(entrepriseId);
     return { mois, moisManquants: missingMonths(mois, new Date()) };
   }
 

@@ -173,7 +173,7 @@ const API_READS: Record<string, string[]> = {
   '/api/pme/dossiers': ['PME'],
   '/api/pme/entreprise': ['PME'],
   '/api/pme/tresorerie': ['PME'],
-  '/api/agent/dossiers/60000000-0000-4000-8000-000000000002/tresorerie': ['AGENT_FODIP'],
+  '/api/agent/dossiers/60000000-0000-4000-8000-000000000008/tresorerie': ['AGENT_FODIP'],
   '/api/programme-proposals': ['AGENT_FODIP', 'ANALYSTE', 'DIRECTION_FODIP'],
 };
 // Actions sensibles : seuls les refus sont exécutés, avec un identifiant inexistant.

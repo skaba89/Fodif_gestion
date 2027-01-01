@@ -1,5 +1,7 @@
 /** Consent, withdrawal and isolation of monthly cash-flow totals, against a real PostgreSQL database. */
-import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { AgentApplicationsRepository } from '../../src/agent-applications/agent-applications.repository';
+import { AgentApplicationsService } from '../../src/agent-applications/agent-applications.service';
 import { AuthenticatedUser } from '../../src/auth/auth-user.interface';
 import { CashFlowRepository } from '../../src/cash-flow/cash-flow.repository';
 import { CashFlowService } from '../../src/cash-flow/cash-flow.service';
@@ -11,6 +13,8 @@ describe('Cash-flow sharing (real PostgreSQL)', () => {
   let integrationDb: IntegrationDatabase;
   let repository: CashFlowRepository;
   let service: CashFlowService;
+  let applications: AgentApplicationsService;
+  let agent: AuthenticatedUser;
   let alpha: AuthenticatedUser & { dossierId: string };
   let beta: AuthenticatedUser & { dossierId: string };
   const monthlyReport = jest.fn();
@@ -25,13 +29,15 @@ describe('Cash-flow sharing (real PostgreSQL)', () => {
   beforeAll(async () => {
     integrationDb = await startIntegrationDatabase();
     repository = new CashFlowRepository(integrationDb.db);
-    service = new CashFlowService(repository, connector);
+    applications = new AgentApplicationsService(new AgentApplicationsRepository(integrationDb.db));
+    service = new CashFlowService(repository, connector, applications);
   }, 120_000);
   afterAll(async () => integrationDb.stop());
   beforeEach(async () => {
     await integrationDb.reset();
     monthlyReport.mockReset().mockImplementation(syntheticKoraConnector.monthlyReport);
     [alpha, beta] = [await company(), await company()];
+    agent = { sub: (await seedUser(integrationDb.pool)).id, email: 'agent@fodip.test', roles: ['AGENT_FODIP'], permissions: [] };
   });
 
   it('reads nothing without consent, and only the consenting company afterwards', async () => {
@@ -42,8 +48,8 @@ describe('Cash-flow sharing (real PostgreSQL)', () => {
     await service.synchronise(alpha);
     expect((await service.own(alpha)).mois).toHaveLength(6);
     expect((await service.own(beta)).mois).toEqual([]);
-    expect((await service.forApplication(alpha.dossierId)).mois).toHaveLength(6);
-    expect((await service.forApplication(beta.dossierId)).mois).toEqual([]);
+    expect((await service.forApplication(agent, alpha.dossierId)).mois).toHaveLength(6);
+    expect((await service.forApplication(agent, beta.dossierId)).mois).toEqual([]);
     expect((await integrationDb.pool.query('SELECT COUNT(*)::INT AS total FROM tresorerie_consentements')).rows[0].total).toBe(1);
   });
 
@@ -82,7 +88,7 @@ describe('Cash-flow sharing (real PostgreSQL)', () => {
   });
 
   it('works by hand without Kora, and the database refuses unbalanced or unconsented months', async () => {
-    const manualOnly = new CashFlowService(repository, null);
+    const manualOnly = new CashFlowService(repository, null, applications);
     await expect(manualOnly.consent(alpha)).rejects.toBeInstanceOf(ConflictException);
     await expect(manualOnly.enterManually(alpha, { ...MANUAL, soldeFin: '-49.74' })).rejects.toBeInstanceOf(BadRequestException);
     expect(await manualOnly.enterManually(alpha, MANUAL)).toMatchObject({ partageDisponible: false, mois: [{ soldeFin: '-49.75' }] });
@@ -90,8 +96,10 @@ describe('Cash-flow sharing (real PostgreSQL)', () => {
     await expect(integrationDb.pool.query(`UPDATE tresorerie_mois SET source = 'KORA_FICTIF'`)).rejects.toMatchObject({ code: '23514' });
   });
 
-  it('hides a draft application from the agent', async () => {
+  it('hides a draft and an application assigned to someone else from the agent', async () => {
     const draft = await seedEditableDossier(integrationDb.pool);
-    await expect(service.forApplication(draft.dossierId)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.forApplication(agent, draft.dossierId)).rejects.toBeInstanceOf(ForbiddenException);
+    await integrationDb.pool.query('UPDATE dossiers_financement SET agent_responsable_id = $2 WHERE id = $1', [alpha.dossierId, (await seedUser(integrationDb.pool)).id]);
+    await expect(service.forApplication(agent, alpha.dossierId)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

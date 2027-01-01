@@ -38,5 +38,7 @@ export class CashFlowController {
   @Get('applications/:dossierId')
   @RequireRoles('AGENT_FODIP')
   @RequirePermissions('cashflow.read')
-  forApplication(@Param('dossierId', new ParseUUIDPipe()) dossierId: string) { return this.cashFlow.forApplication(dossierId); }
+  forApplication(@Req() request: AuthenticatedRequest, @Param('dossierId', new ParseUUIDPipe()) dossierId: string) {
+    return this.cashFlow.forApplication(request.user, dossierId);
+  }
 }

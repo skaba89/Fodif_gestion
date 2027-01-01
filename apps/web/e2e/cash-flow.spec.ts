@@ -34,7 +34,7 @@ test('a company shares synthetic totals, the agent reads them, then the company 
   try {
     const agentPage = await agent.newPage();
     await login(agentPage, 'qualification-agent@fodip.local', /\/agent\/tableau-de-bord$/);
-    await agentPage.goto('/agent/dossiers/60000000-0000-4000-8000-000000000002');
+    await agentPage.goto('/agent/dossiers/60000000-0000-4000-8000-000000000008');
     await agentPage.getByRole('button', { name: 'Afficher la trésorerie' }).click();
     await expect(shared(agentPage)).toHaveCount(6);
 
