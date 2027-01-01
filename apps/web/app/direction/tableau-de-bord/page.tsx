@@ -79,6 +79,9 @@ export default function DirectionDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
 
+  // Dates of the figures on screen. The API only returns a period when both dates are given.
+  const [applied, setApplied] = useState({ from: '', to: '' });
+
   const load = useCallback((signal?: AbortSignal) => {
     const params = new URLSearchParams();
     if (regionId) params.set('regionId', regionId);
@@ -96,11 +99,12 @@ export default function DirectionDashboardPage() {
           router.replace('/direction/connexion');
           throw new Error('Session Direction requise.');
         }
-        const body = await response.json().catch(() => ({}));
+        // A request dropped while its answer is being read must not pass for an empty cockpit.
+        const body = await response.json().catch((reason) => { if (signal?.aborted) throw reason; return {}; });
         if (!response.ok) throw new Error(body.message ?? 'Impossible de charger le cockpit.');
         return body as Dashboard;
       })
-      .then((body) => { setDashboard(body); setLastRefreshedAt(new Date()); })
+      .then((body) => { setDashboard(body); setApplied({ from, to }); setLastRefreshedAt(new Date()); })
       .catch((exception) => {
         if (exception instanceof DOMException && exception.name === 'AbortError') return;
         setError(exception instanceof Error ? exception.message : 'Impossible de charger le cockpit.');
@@ -121,6 +125,14 @@ export default function DirectionDashboardPage() {
     setRegionId(''); setProgrammeId(''); setSecteurId(''); setBanqueId(''); setStatut(''); setFrom(''); setTo('');
   }
 
+  // The period does not apply to the same date everywhere: the card says so, next to the figure.
+  const shownDate = (value: string) => value.split('-').reverse().join('/');
+  const since = shownDate(applied.from);
+  const until = shownDate(applied.to);
+  const shownPeriod = since && until ? `Du ${since} au ${until}` : since ? `Depuis le ${since}` : until ? `Jusqu’au ${until}` : 'Toute la période';
+  const byDeposit = since || until ? `${shownPeriod}, selon la date de dépôt du dossier` : shownPeriod;
+  const byFinancing = since || until ? `${shownPeriod}, selon la date de création du financement` : shownPeriod;
+
   const maxSectorCases = useMemo(() => Math.max(1, ...(dashboard?.sectors.map((s) => s.dossiers) ?? [1])), [dashboard]);
   const maxProgramAmount = useMemo(() => Math.max(1, ...(dashboard?.programs.map((p) => p.montantDemande) ?? [1])), [dashboard]);
   const maxBankAmount = useMemo(() => Math.max(1, ...(dashboard?.banks.map((b) => b.montantDecaisse) ?? [1])), [dashboard]);
@@ -129,6 +141,8 @@ export default function DirectionDashboardPage() {
     if (!dashboard) return;
     const rows: string[][] = [
       ['Indicateur', 'Valeur', 'Unité'],
+      ['Période', shownPeriod, ''],
+      ['Calculé le', formatDate(dashboard.freshness.generatedAt), ''],
       ['PME accompagnées', String(dashboard.kpis.pmeEnregistrees), ''],
       ['Dossiers déposés', String(dashboard.kpis.dossiersDeposes), ''],
       ['Dossiers en instruction', String(dashboard.kpis.dossiersEnInstruction), ''],
@@ -169,7 +183,7 @@ export default function DirectionDashboardPage() {
           </p>
         </div>
         <div className={styles.cockpitHeaderMeta}>
-          <span className={styles.sourceBadge}>Source vérifiée</span>
+          <span className={styles.sourceBadge}>Source : base de la plateforme</span>
           <span className={styles.freshnessInline}>
             Dernière actualisation&nbsp;: {lastRefreshedAt ? formatDate(lastRefreshedAt.toISOString()) : '—'}
           </span>
@@ -260,13 +274,25 @@ export default function DirectionDashboardPage() {
               <p>Les indicateurs qui nécessitent une lecture immédiate sont isolés du détail opérationnel. Les métriques complémentaires restent disponibles juste en dessous.</p>
             </div>
             <div className={styles.executiveKpiGrid}>
-              <KpiCard label="Montant accordé" value={formatAmount(dashboard.kpis.montantApprouve)} unit="GNF" definition="Somme des montants approuvés par le comité de financement." trend={dashboard.trends?.montantApprouve} detailHref="/direction/financements" />
-              <KpiCard label="Montant décaissé" value={formatAmount(dashboard.kpis.montantDecaisse)} unit="GNF" definition="Somme des décaissements effectivement exécutés." trend={dashboard.trends?.montantDecaisse} detailHref="/direction/financements" />
-              <KpiCard label="Encours" value={formatAmount(dashboard.kpis.encours)} unit="GNF" definition="Montant décaissé restant dû (décaissé moins remboursé)." detailHref="/direction/financements" />
-              <KpiCard label="Impayés" value={formatAmount(dashboard.kpis.impayes)} unit="GNF" definition="Montant dû sur des échéances déjà passées et non intégralement remboursées." detailHref="/direction/financements" goodDirection="down" />
-              <KpiCard label="Taux de remboursement" value={dashboard.kpis.tauxRemboursement.toLocaleString('fr-FR')} unit="%" definition="Montant remboursé rapporté au montant dû sur échéances passées." detailHref="/direction/financements" />
+              <KpiCard label="Montant accordé" note={byDeposit} value={formatAmount(dashboard.kpis.montantApprouve)} unit="GNF" definition="Somme des montants approuvés par le comité de financement." trend={dashboard.trends?.montantApprouve} detailHref="/direction/financements" />
+              <KpiCard label="Montant décaissé" note={byFinancing} value={formatAmount(dashboard.kpis.montantDecaisse)} unit="GNF" definition="Somme des décaissements effectivement exécutés." trend={dashboard.trends?.montantDecaisse} detailHref="/direction/financements" />
+              <KpiCard label="Encours" note={byFinancing} value={formatAmount(dashboard.kpis.encours)} unit="GNF" definition="Montant décaissé moins tous les remboursements, intérêts compris." detailHref="/direction/financements" />
+              <KpiCard label="Impayés" note={byFinancing} value={formatAmount(dashboard.kpis.impayes)} unit="GNF" definition="Montant dû sur les échéances arrivées à terme, celles du jour comprises, et non réglées." detailHref="/direction/financements" goodDirection="down" />
+              <KpiCard label="Taux de remboursement" note={byFinancing} value={dashboard.kpis.tauxRemboursement.toLocaleString('fr-FR')} unit="%" definition="Tous les paiements reçus, rapportés au montant dû des échéances arrivées à terme. Vaut 0 % si rien n’est encore dû." detailHref="/direction/financements" />
             </div>
           </section>
+
+          <details className={`${portal.notice} ${styles.kpiContract}`} data-testid="kpi-differences">
+            <summary>Ces chiffres peuvent différer de ceux de la page Indicateurs</summary>
+            <p>Les deux écrans lisent les mêmes opérations, mais ne les comptent pas de la même façon. Le choix d’une définition unique revient au FODIP.</p>
+            <ul>
+              <li><strong>Période des versements et paiements :</strong> ici, la date de création du financement ; dans Indicateurs, la date de l’opération.</li>
+              <li><strong>Encours :</strong> ici, tous les remboursements sont déduits, intérêts compris ; dans Indicateurs, seulement le capital.</li>
+              <li><strong>Taux de remboursement :</strong> ici, tous les paiements comptent et le taux vaut 0 % si rien n’est dû ; dans Indicateurs, les paiements sont plafonnés au montant dû et le taux est « non calculable ».</li>
+              <li><strong>Échéances du jour :</strong> comprises ici, exclues dans Indicateurs.</li>
+            </ul>
+            <Link href="/direction/indicateurs">Ouvrir les indicateurs et le détail des opérations</Link>
+          </details>
 
           <section className={styles.operationalSummary} aria-label="Indicateurs complémentaires du portefeuille">
             <article className={styles.summaryGroup}>

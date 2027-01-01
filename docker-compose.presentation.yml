@@ -20,3 +20,5 @@ services:
   web:
     environment:
       DEMO_MODE: "true"
+      # The use of the FODIP logo is not approved (DEC-008): a presentation shows the neutral DSIG identity.
+      BRAND_MODE: ${BRAND_MODE:-dsig}

@@ -15,16 +15,10 @@ type Summary = {
   historique: number;
 };
 
-const EMPTY_SUMMARY: Summary = {
-  aPrendre: 0,
-  mesDossiers: 0,
-  complements: 0,
-  pretComite: 0,
-  historique: 0,
-};
+const count = (value: number | undefined) => (value === undefined ? null : String(value));
 
 export default function AgentDashboardPage() {
-  const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY);
+  const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -48,17 +42,17 @@ export default function AgentDashboardPage() {
       <div>
         <p className={portal.eyebrow}>Poste d’instruction</p>
         <h1 className={portal.title}>Tableau de bord Agent</h1>
-        <p className={portal.lead}>Votre charge de travail réelle, les dossiers à reprendre et les transmissions au comité, sans données de démonstration.</p>
+        <p className={portal.lead}>Votre charge de travail, les dossiers à reprendre et les transmissions au comité.</p>
       </div>
     </div>
 
     {message ? <div className={portal.notice} role="status">{message}</div> : null}
 
     <section className={role.kpiGrid} aria-label="Synthèse personnelle de l’agent">
-      <KpiCard label="À prendre" value={String(summary.aPrendre)} definition="Dossiers soumis, non affectés, disponibles pour prise en charge." />
-      <KpiCard label="Mes dossiers" value={String(summary.mesDossiers)} definition="Dossiers actuellement affectés à votre compte et encore en instruction." />
-      <KpiCard label="Compléments" value={String(summary.complements)} definition="Vos dossiers en attente d’un complément de la PME." />
-      <KpiCard label="Prêts comité" value={String(summary.pretComite)} definition="Dossiers que vous avez instruits et transmis au comité." />
+      <KpiCard label="À prendre" value={count(summary?.aPrendre)} loading={loading} definition="Dossiers soumis, non affectés, disponibles pour prise en charge." />
+      <KpiCard label="Mes dossiers" value={count(summary?.mesDossiers)} loading={loading} definition="Dossiers actuellement affectés à votre compte et encore en instruction." />
+      <KpiCard label="Compléments" value={count(summary?.complements)} loading={loading} definition="Vos dossiers en attente d’un complément de la PME." />
+      <KpiCard label="Prêts comité" value={count(summary?.pretComite)} loading={loading} definition="Dossiers que vous avez instruits et transmis au comité." />
     </section>
 
     <section className={`${role.sectionGrid} ${portal.section}`} aria-label="Accès rapides au portefeuille Agent">
@@ -76,7 +70,7 @@ export default function AgentDashboardPage() {
       <aside className={role.contextCard}>
         <h2>Historique</h2>
         <p>Retrouvez les dossiers sur lesquels votre compte Agent a déjà effectué une transition métier.</p>
-        <p><strong>{summary.historique.toLocaleString('fr-FR')}</strong> dossier{summary.historique > 1 ? 's' : ''} dans votre historique.</p>
+        {summary ? <p><strong>{summary.historique.toLocaleString('fr-FR')}</strong> dossier{summary.historique > 1 ? 's' : ''} dans votre historique.</p> : null}
         <div className={portal.buttonRow}>
           <Link className={portal.secondary} href="/agent/dossiers?vue=HISTORIQUE">Voir l’historique</Link>
         </div>

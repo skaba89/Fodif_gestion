@@ -57,6 +57,8 @@ const HEAVY_LOGIN_SPECS = [
   // Mission "présentation Directeur général" (section 10): logs in as pme@/agent@/comite@ - the
   // same three accounts workflow.spec.ts already uses - so it carries the same profile.
   /executive-demo\.spec\.ts$/,
+  // One login per account; what it checks does not vary by engine. brand-identity.spec.ts runs everywhere.
+  /ux-contract\.spec\.ts$/,
 ];
 
 // Exhaustive page/RBAC qualification uses eight dedicated synthetic identities from seed 005.

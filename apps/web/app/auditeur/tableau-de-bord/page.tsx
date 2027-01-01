@@ -60,13 +60,16 @@ export default function AuditeurDashboardPage() {
   // Filtres réellement appliqués : la saisie en cours ne déclenche aucune requête.
   const [appliedFilters, setAppliedFilters] = useState<AuditFilters>(EMPTY_AUDIT_FILTERS);
   const [message, setMessage] = useState('');
+  // A total of zero and a total that could not be read must not look the same.
+  const [totals, setTotals] = useState<'loading' | 'ready' | 'failed'>('loading');
 
   const loadFinancings = useCallback((page: number) => {
     fetch(`/api/auditeur/financements?page=${page}`, { cache: 'no-store' }).then(async (response) => {
       const body = await response.json();
       if (!response.ok) throw new Error(body?.message ?? 'Chargement des financements impossible');
       setFinancings(body);
-    }).catch((error) => setMessage(error.message));
+      setTotals('ready');
+    }).catch((error) => { setMessage(error.message); setTotals('failed'); });
   }, []);
 
   const loadLogs = useCallback((page: number, filters: AuditFilters) => {
@@ -110,6 +113,8 @@ export default function AuditeurDashboardPage() {
   const committed = financings.items.reduce((sum, item) => sum + item.montantAccorde, 0);
   const disbursed = financings.items.reduce((sum, item) => sum + item.montantDecaisse, 0);
   const impayes = financings.items.reduce((sum, item) => sum + item.impaye, 0);
+
+  const shown = (value: string) => (totals === 'ready' ? value : null);
 
   const financingColumns = useMemo<ResponsiveColumn<Financing>[]>(() => [
     {
@@ -169,10 +174,10 @@ export default function AuditeurDashboardPage() {
     <p className={portal.lead}>Consultez en lecture seule le portefeuille de financements et les traces d’audit. Cet espace privilégie la lisibilité des preuves sans proposer aucune action de modification.</p>
 
     <section className={styles.metrics} aria-label="Synthèse de la page courante du périmètre audité">
-      <KpiCard label="Financements du périmètre" value={String(financings.total)} definition="Nombre total de financements visibles dans le périmètre d’audit, toutes pages confondues." />
-      <KpiCard label="Accordé affiché" value={committed.toLocaleString('fr-FR')} unit="GNF" definition="Somme des montants accordés pour les financements de la page courante." />
-      <KpiCard label="Décaissé affiché" value={disbursed.toLocaleString('fr-FR')} unit="GNF" definition="Somme des décaissements associés aux financements de la page courante." />
-      <KpiCard label="Impayés affichés" value={impayes.toLocaleString('fr-FR')} unit="GNF" definition="Montant total des impayés pour les financements affichés sur la page courante." goodDirection="down" />
+      <KpiCard label="Financements du périmètre" value={shown(String(financings.total))} loading={totals === 'loading'} definition="Nombre total de financements visibles dans le périmètre d’audit, toutes pages confondues." />
+      <KpiCard label="Accordé affiché" value={shown(committed.toLocaleString('fr-FR'))} loading={totals === 'loading'} unit="GNF" definition="Somme des montants accordés pour les financements de la page courante." />
+      <KpiCard label="Décaissé affiché" value={shown(disbursed.toLocaleString('fr-FR'))} loading={totals === 'loading'} unit="GNF" definition="Somme des décaissements associés aux financements de la page courante." />
+      <KpiCard label="Impayés affichés" value={shown(impayes.toLocaleString('fr-FR'))} loading={totals === 'loading'} unit="GNF" definition="Montant total des impayés pour les financements affichés sur la page courante." goodDirection="down" />
     </section>
     <p className={portal.lead}>Les montants accordés, décaissés et impayés ci-dessus sont calculés sur les financements visibles sur la page courante. Le nombre de financements correspond au total du périmètre audité.</p>
 
