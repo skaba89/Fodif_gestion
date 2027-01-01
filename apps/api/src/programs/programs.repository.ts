@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service';
+import { compareMoney } from '../money';
 import { CreateProgramDto, ProgramDocumentDto, UpdateProgramDto, UpdateProgramRuleDto } from './dto/program.dto';
 
 @Injectable()
@@ -101,6 +102,8 @@ export class ProgramsRepository {
         draft.version AS "versionBrouillon",
         draft.submitted_at AS "brouillonSoumisAt",
         draft.approved_at AS "brouillonApprouveAt",
+        (SELECT COALESCE(SUM(f.montant_accorde), 0) FROM financements f
+          JOIN dossiers_financement d ON d.id = f.dossier_id WHERE d.programme_id = p.id) AS "montantEngage",
         (SELECT COUNT(*)::int FROM dossiers_financement d WHERE d.programme_id = p.id) AS "nombreDossiers",
         (SELECT COUNT(*)::int FROM dossiers_financement d WHERE d.programme_id = p.id AND d.statut <> 'BROUILLON') AS "nombreDossiersEngages"
       FROM programmes_fodip p
@@ -126,6 +129,8 @@ export class ProgramsRepository {
         p.enveloppe_totale AS "enveloppeTotale",
         p.date_debut AS "dateDebut", p.date_fin AS "dateFin",
         p.created_at AS "createdAt", p.updated_at AS "updatedAt",
+        (SELECT COALESCE(SUM(f.montant_accorde), 0) FROM financements f
+          JOIN dossiers_financement d ON d.id = f.dossier_id WHERE d.programme_id = p.id) AS "montantEngage",
         (SELECT COUNT(*)::int FROM dossiers_financement d WHERE d.programme_id = p.id) AS "nombreDossiers",
         (SELECT COUNT(*)::int FROM dossiers_financement d WHERE d.programme_id = p.id AND d.statut <> 'BROUILLON') AS "nombreDossiersEngages"
       FROM programmes_fodip p
@@ -246,6 +251,15 @@ export class ProgramsRepository {
         statut: dto.statut === undefined ? current.statut : dto.statut,
       };
       this.validateDates(next.dateDebut as string | null | undefined, next.dateFin as string | null | undefined);
+      if (dto.enveloppeTotale != null) {
+        const engaged = await client.query<{ total: string }>(`
+          SELECT COALESCE(SUM(f.montant_accorde), 0) AS total FROM financements f
+          JOIN dossiers_financement d ON d.id = f.dossier_id WHERE d.programme_id = $1
+        `, [id]);
+        if (compareMoney(dto.enveloppeTotale, engaged.rows[0].total) < 0) {
+          throw new ConflictException('L’enveloppe ne peut pas être inférieure au montant déjà engagé');
+        }
+      }
 
       await client.query(`
         UPDATE programmes_fodip

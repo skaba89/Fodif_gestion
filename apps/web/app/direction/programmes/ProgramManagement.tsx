@@ -17,7 +17,7 @@ type ProgramVersion = {
   nombreDossiers: number; documents: ProgramDocument[];
 };
 type ProgramSummary = {
-  id: string; code: string; nom: string; description?: string | null; statut: string; enveloppeTotale?: string | null;
+  id: string; code: string; nom: string; description?: string | null; statut: string; enveloppeTotale?: string | null; montantEngage?: string | null;
   dateDebut?: string | null; dateFin?: string | null; versionActive?: number | null; versionBrouillon?: number | null;
   nombreDossiers: number; nombreDossiersEngages: number;
 };
@@ -96,7 +96,7 @@ export default function ProgramManagement() {
             <article className={`${portal.card} ${portal.program}`} key={program.id}>
               <span className={portal.programTag}>{program.code}</span><h3>{program.nom}</h3>
               <p><strong>{humanizeCode(program.statut)}</strong> · V active {program.versionActive ?? '—'} · Brouillon {program.versionBrouillon ?? '—'}</p>
-              <p>Enveloppe : {money(program.enveloppeTotale)} · {program.nombreDossiers} dossier(s)</p>
+              <p>Enveloppe : {money(program.enveloppeTotale)} · {money(program.montantEngage)} engagés · {program.nombreDossiers} dossier(s)</p>
               <div className={portal.buttonRow}><Button variant="outline" onClick={() => void openProgram(program.id)}>Ouvrir le programme</Button></div>
             </article>
           ))}
@@ -146,7 +146,7 @@ function ProgramPanel({ detail, busy, action, onUpdated, onError }: {
     <div className={portal.sectionHeader}><div><span className={portal.programTag}>{detail.code}</span><h2>{detail.nom}</h2><p>{detail.description || 'Aucune description.'}</p></div></div>
     <div className={portal.programs}>
       <article className={`${portal.card} ${portal.program}`}><h3>{humanizeCode(detail.statut)}</h3><p>Statut · ouverture {date(detail.dateDebut)} → {date(detail.dateFin)}</p></article>
-      <article className={`${portal.card} ${portal.program}`}><h3>{money(detail.enveloppeTotale)}</h3><p>Enveloppe · {detail.nombreDossiers} dossier(s)</p></article>
+      <article className={`${portal.card} ${portal.program}`}><h3>{money(detail.enveloppeTotale)}</h3><p>Enveloppe · {money(detail.montantEngage)} engagés · {detail.nombreDossiers} dossier(s)</p></article>
       <article className={`${portal.card} ${portal.program}`}><h3>{active ? `V${active.version}` : 'Aucune'}</h3><p>Version active</p></article>
     </div>
     <div className={portal.buttonRow}>

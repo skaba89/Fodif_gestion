@@ -12,6 +12,7 @@ import { AuthenticatedUser } from '../../src/auth/auth-user.interface';
 import { IdempotencyService } from '../../src/common/idempotency.service';
 import { FinancingsRepository } from '../../src/financings/financings.repository';
 import { FinancingsService } from '../../src/financings/financings.service';
+import { ProgramsRepository } from '../../src/programs/programs.repository';
 import { seedEligibleDossier, seedUser } from './support/fixtures';
 import { IntegrationDatabase, startIntegrationDatabase } from './support/database';
 
@@ -35,6 +36,60 @@ describe('Financings lifecycle (real PostgreSQL)', () => {
     await integrationDb.reset();
     const agent = await seedUser(integrationDb.pool);
     user = { sub: agent.id, email: 'agent@fodip.test', roles: ['DIRECTION_FODIP'], permissions: [] };
+  });
+
+  describe('programme envelope', () => {
+    const dates = { dateSignature: '2026-09-02', dateDebut: '2026-10-01' };
+
+    async function programmeWithDossiers(enveloppe: string | null, amounts: number[]) {
+      const programme = await integrationDb.pool.query<{ id: string }>(
+        `INSERT INTO programmes_fodip (code, nom, enveloppe_totale) VALUES ($1, 'Programme enveloppe', $2) RETURNING id`,
+        [`ENV-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, enveloppe],
+      );
+      const programmeId = programme.rows[0].id;
+      const dossiers = [];
+      for (const montantApprouve of amounts) {
+        const dossier = await seedEligibleDossier(integrationDb.pool, { montantApprouve });
+        await integrationDb.pool.query('UPDATE dossiers_financement SET programme_id = $2 WHERE id = $1', [dossier.dossierId, programmeId]);
+        dossiers.push(dossier.dossierId);
+      }
+      return { programmeId, dossiers };
+    }
+
+    it('accepts financings up to the exact envelope, then refuses one more without leaving anything behind', async () => {
+      const { dossiers } = await programmeWithDossiers('1000000.00', [600_000, 400_000, 1]);
+      await service.createFromApplication(user, dossiers[0], dates);
+      await service.createFromApplication(user, dossiers[1], dates);
+      await expect(service.createFromApplication(user, dossiers[2], dates)).rejects.toBeInstanceOf(ConflictException);
+      const { rows } = await integrationDb.pool.query('SELECT 1 FROM financements WHERE dossier_id = $1', [dossiers[2]]);
+      expect(rows).toHaveLength(0);
+    });
+
+    it('never spends the same balance twice when two financings are signed at once', async () => {
+      const { programmeId, dossiers } = await programmeWithDossiers('1000000.00', [600_000, 600_000]);
+      const results = await Promise.allSettled(dossiers.map((id) => service.createFromApplication(user, id, dates)));
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect((results.find((result) => result.status === 'rejected') as PromiseRejectedResult).reason).toBeInstanceOf(ConflictException);
+      const { rows } = await integrationDb.pool.query<{ total: string }>(
+        `SELECT SUM(f.montant_accorde) AS total FROM financements f
+         JOIN dossiers_financement d ON d.id = f.dossier_id WHERE d.programme_id = $1`, [programmeId],
+      );
+      expect(rows[0].total).toBe('600000.00');
+    });
+
+    it('leaves programmes without a configured envelope unrestricted', async () => {
+      const { dossiers } = await programmeWithDossiers(null, [600_000, 900_000]);
+      for (const id of dossiers) await expect(service.createFromApplication(user, id, dates)).resolves.toBeDefined();
+    });
+
+    it('refuses to lower an envelope below what is already engaged', async () => {
+      const { programmeId, dossiers } = await programmeWithDossiers('1000000.00', [600_000]);
+      await service.createFromApplication(user, dossiers[0], dates);
+      const programs = new ProgramsRepository(integrationDb.db);
+      await expect(programs.updateProgram(user.sub, programmeId, { enveloppeTotale: 599_999.99 })).rejects.toBeInstanceOf(ConflictException);
+      await expect(programs.updateProgram(user.sub, programmeId, { enveloppeTotale: 600_000 }))
+        .resolves.toMatchObject({ montantEngage: '600000.00' });
+    });
   });
 
   describe('createFromApplication', () => {
