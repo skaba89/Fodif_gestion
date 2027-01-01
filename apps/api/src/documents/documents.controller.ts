@@ -74,14 +74,14 @@ export class DocumentsController {
   }
 
   @Get('review/pending')
-  @RequireRoles('AGENT_FODIP', 'SUPER_ADMIN')
+  @RequireRoles('AGENT_FODIP')
   @RequirePermissions('document.read')
   listForReview() {
     return this.documents.listForReview();
   }
 
   @Get('review/:documentId/download')
-  @RequireRoles('AGENT_FODIP', 'SUPER_ADMIN')
+  @RequireRoles('AGENT_FODIP')
   @RequirePermissions('document.read')
   async downloadForReview(
     @Req() request: AuthenticatedRequest,
@@ -99,7 +99,7 @@ export class DocumentsController {
   }
 
   @Post(':documentId/verification')
-  @RequireRoles('AGENT_FODIP', 'SUPER_ADMIN')
+  @RequireRoles('AGENT_FODIP')
   @RequirePermissions('document.verify')
   verify(
     @Req() request: AuthenticatedRequest,

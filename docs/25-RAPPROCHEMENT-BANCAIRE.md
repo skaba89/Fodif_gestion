@@ -36,7 +36,7 @@ silencieusement.
 - `POST /api/v1/bank-reconciliations/entries/:id/match` — rapprocher une opération.
 
 Les deux écritures acceptent `Idempotency-Key`. `ANALYSTE` et `AUDITEUR` disposent de la lecture ;
-`DIRECTION_FODIP` et `SUPER_ADMIN` disposent de la lecture et de la gestion.
+`DIRECTION_FODIP` dispose de la lecture et de la gestion.
 
 ## Limites explicites
 

@@ -25,6 +25,12 @@ test('rejects a stale enterprise or partner bank scope left over from a previous
   assert.equal(validateUserScope(['AGENT_FODIP'], null, null), null);
 });
 
+test('never combines the technical administrator with a business role', () => {
+  assert.equal(validateUserScope(['SUPER_ADMIN'], null, null), null);
+  assert.equal(validateUserScope(['SUPER_ADMIN', 'COMITE_FINANCEMENT'], null, null), 'SUPER_ADMIN_ROLE_EXCLUSIVE');
+  assert.equal(validateUserScope(['SUPER_ADMIN', 'PME'], 'company-id', null), 'SUPER_ADMIN_ROLE_EXCLUSIVE');
+});
+
 test('identifies privileged roles requiring MFA', () => {
   assert.equal(requiresMfa(['DIRECTION_FODIP']), true);
   assert.equal(requiresMfa(['PME']), false);

@@ -12,7 +12,7 @@ interface AuthenticatedRequest extends Request { user: AuthenticatedUser }
 
 @ApiTags('committee')
 @ApiBearerAuth()
-@RequireRoles('COMITE_FINANCEMENT', 'SUPER_ADMIN')
+@RequireRoles('COMITE_FINANCEMENT')
 @Controller('committee/applications')
 export class CommitteeController {
   constructor(private readonly committee: CommitteeService) {}

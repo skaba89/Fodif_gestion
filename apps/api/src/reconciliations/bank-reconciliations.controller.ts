@@ -13,7 +13,7 @@ interface AuthenticatedRequest extends Request { user: AuthenticatedUser }
 
 @ApiTags('bank-reconciliations')
 @ApiBearerAuth()
-@RequireRoles('DIRECTION_FODIP', 'ANALYSTE', 'AUDITEUR', 'SUPER_ADMIN')
+@RequireRoles('DIRECTION_FODIP', 'ANALYSTE', 'AUDITEUR')
 @Controller('bank-reconciliations')
 export class BankReconciliationsController {
   constructor(private readonly reconciliations: BankReconciliationsService) {}

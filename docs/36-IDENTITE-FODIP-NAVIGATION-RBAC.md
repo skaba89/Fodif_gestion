@@ -72,7 +72,7 @@ Exemples :
 - `PARTENAIRE_BANCAIRE` -> `/partenaire/financements` ;
 - `PME` -> `/entrepreneur`.
 
-`SUPER_ADMIN` conserve les portails explicitement autorisés par le registre RBAC existant. Ce lot ne réduit ni n'étend ces droits.
+Depuis la migration 032, `SUPER_ADMIN` n'accède qu'aux portails Administration et Auditeur (voir `docs/42-SEPARATION-DES-POUVOIRS-ADMIN.md`).
 
 ## 3. Changement d'utilisateur
 

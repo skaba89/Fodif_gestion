@@ -32,7 +32,11 @@ test.describe('Unified login flow', () => {
     for (const portal of Object.values(PORTAL_ACCESS)) expect(portal.loginHref).toBe(LOGIN_HREF);
     expect(LOGIN_HREF).toBe('/connexion');
 
-    expect(rolesCanAccessPortal(['SUPER_ADMIN'], 'direction')).toBe(true);
+    expect(rolesCanAccessPortal(['SUPER_ADMIN'], 'administration')).toBe(true);
+    expect(rolesCanAccessPortal(['SUPER_ADMIN'], 'auditeur')).toBe(true);
+    for (const portal of ['agent', 'comite', 'direction'] as const) {
+      expect(rolesCanAccessPortal(['SUPER_ADMIN'], portal)).toBe(false);
+    }
     expect(rolesCanAccessPortal(['SUPER_ADMIN'], 'partenaire')).toBe(false);
     expect(rolesCanAccessPortal(['PARTENAIRE_BANCAIRE'], 'direction')).toBe(false);
   });

@@ -58,7 +58,7 @@ Une liste vide signifie volontairement **toutes les régions** ou **tous les sec
 
 ## Workflow d'une proposition utilisateur
 
-Le droit `program.propose` est attribué à `AGENT_FODIP`, `ANALYSTE`, `DIRECTION_FODIP` et `SUPER_ADMIN`.
+Le droit `program.propose` est attribué à `AGENT_FODIP`, `ANALYSTE` et `DIRECTION_FODIP`.
 
 Le droit ne donne jamais `program.manage` ni `program.approve` aux agents ou analystes.
 
