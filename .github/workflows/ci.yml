@@ -315,7 +315,7 @@ jobs:
             -v "$PWD/.trivyignore:/root/.trivyignore:ro" \
             ghcr.io/aquasecurity/trivy:0.74.0 image \
             --scanners vuln,secret --severity CRITICAL,HIGH --exit-code 1 \
-            --ignorefile /root/.trivyignore \
+            --ignorefile /root/.trivyignore --show-suppressed \
             fodip-digital-api:latest
         if: always()
 
@@ -325,7 +325,7 @@ jobs:
             -v "$PWD/.trivyignore:/root/.trivyignore:ro" \
             ghcr.io/aquasecurity/trivy:0.74.0 image \
             --scanners vuln,secret --severity CRITICAL,HIGH --exit-code 1 \
-            --ignorefile /root/.trivyignore \
+            --ignorefile /root/.trivyignore --show-suppressed \
             fodip-digital-web:latest
         if: always()
 

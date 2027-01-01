@@ -40,7 +40,7 @@ Le service worker ne garde que la page vide et ses scripts, jamais une réponse 
 - Indicateurs verts : non livrés. Leur liste doit être fixée par le FODIP.
 - L'application ne détecte pas les visages. L'original peut rester dans la galerie du téléphone : elle ne peut pas l'effacer.
 - Une photo ne prouve ni le lieu ni la date, puisque ces informations sont retirées.
-- Si un envoi est abandonné sans rapport ensuite, sa photo reste stockée, invisible, jusqu'à une purge à décider.
+- Si un envoi est abandonné sans rapport ensuite, sa photo reste stockée, invisible. Une purge existe, désactivée jusqu'à la décision sur sa durée (`docs/61`).
 - Le texte d'accord de l'entreprise, la durée de conservation et les preuves acceptées sont à valider par le FODIP.
 
 ## Retour arrière
