@@ -8,12 +8,14 @@ import { DocumentAnalysisRepository } from '../../src/documents/document-analysi
 import { DocumentAnalysisService } from '../../src/documents/document-analysis.service';
 import { DocumentsRepository } from '../../src/documents/documents.repository';
 import { DocumentsService } from '../../src/documents/documents.service';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { syntheticPdf } from '../synthetic-pdf';
 import { IntegrationDatabase, startIntegrationDatabase } from './support/database';
 import { seedEditableDossier, seedUser } from './support/fixtures';
 import { corruptStoredObject, IntegrationStorage, startIntegrationStorage } from './support/storage';
 
-interface Field { id: string; code: string; valeur: string | null; coherence: string; revues: { decision: string; valeur: string | null }[] }
+interface Field { id: string; lecture: string; confiance: string; code: string; valeur: string | null; coherence: string; revues: { decision: string; valeur: string | null }[] }
 interface Analysis { id: string; statut: string; motif: string | null; antivirus: string | null; champs: Field[] }
 
 describe('Document analysis (real PostgreSQL + real S3)', () => {
@@ -87,7 +89,7 @@ describe('Document analysis (real PostgreSQL + real S3)', () => {
 
   it('sends everything it cannot read to a person, with the reason', async () => {
     expect(await analyse(await upload(syntheticPdf([[]])))).toMatchObject({ statut: 'MANUELLE', motif: 'SCAN_SANS_TEXTE', champs: [] });
-    expect(await analyse(await upload(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]), 'AUTRE', 'image/jpeg'))).toMatchObject({ motif: 'IMAGE_SANS_OCR' });
+    expect(await analyse(await upload(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]), 'AUTRE', 'image/jpeg'))).toMatchObject({ motif: 'ILLISIBLE' });
     expect(await analyse(await upload(Buffer.from('%PDF-1.7 invalide'), 'GARANTIE'))).toMatchObject({ motif: 'ILLISIBLE' });
 
     const id = await upload(syntheticPdf([['NIF : 123 456 789']]), 'RCCM');
@@ -98,6 +100,21 @@ describe('Document analysis (real PostgreSQL + real S3)', () => {
     const key = (await integrationDb.pool.query('SELECT storage_key FROM dossier_documents WHERE id = $1', [id])).rows[0].storage_key;
     await corruptStoredObject(integrationStorage.client, integrationStorage.bucket, key, Buffer.from('%PDF-1.7 autre contenu'));
     expect(await analyse(id)).toMatchObject({ motif: 'INTEGRITE', champs: [] });
+  }, 60_000);
+
+  it('makes the agent type a value recognised on a scan before confirming it', async () => {
+    const scanned = readFileSync(path.join(__dirname, '../fixtures/scan-net.png'));
+    const id = await upload(scanned, 'NIF', 'image/png');
+    const analysis = await analyse(id);
+    expect(analysis).toMatchObject({ statut: 'TERMINEE', motif: null });
+    const nif = analysis.champs.find((field) => field.code === 'NIF')!;
+    expect(nif).toMatchObject({ valeur: '987654321', lecture: 'OCR', confiance: 'MOYENNE' });
+    await expect(analyses.review(user, id, nif.id, { decision: 'CONFIRME' })).rejects.toThrow(/saisissez/);
+    await expect(analyses.review(user, id, nif.id, { decision: 'CONFIRME', valeur: '987 654 322' })).rejects.toThrow(/saisissez/);
+    await expect(analyses.review(user, id, nif.id, { decision: 'CONFIRME', valeur: '987 654 321' })).resolves.toBeDefined();
+    await expect(integrationDb.pool.query(
+      `INSERT INTO document_champs (analyse_id, code, valeur, page, confiance, format_valide, coherence, lecture) VALUES ($1, 'X', '1', 1, 'ELEVEE', TRUE, 'NON_COMPARABLE', 'OCR')`, [analysis.id],
+    )).rejects.toMatchObject({ code: '23514' });
   }, 60_000);
 
   it('blocks a file found infected after its upload until a real clean check', async () => {

@@ -57,8 +57,8 @@ export class DocumentAnalysisRepository {
       if (!updated.rowCount) return;
       for (const champ of outcome.champs) {
         await client.query(
-          `INSERT INTO document_champs (analyse_id, code, valeur, page, confiance, format_valide, coherence) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-          [id, champ.code, champ.valeur, champ.page, champ.confiance, champ.formatValide, champ.coherence]);
+          `INSERT INTO document_champs (analyse_id, code, valeur, page, confiance, format_valide, coherence, lecture) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [id, champ.code, champ.valeur, champ.page, champ.confiance, champ.formatValide, champ.coherence, champ.lecture]);
       }
     });
   }
@@ -69,7 +69,7 @@ export class DocumentAnalysisRepository {
       `SELECT (SELECT JSONB_BUILD_OBJECT('id', lecture.id, 'statut', lecture.statut, 'motif', lecture.motif, 'antivirus', lecture.antivirus,
           'pages', lecture.pages, 'moteur', lecture.version_moteur, 'demandeeAt', lecture.created_at,
           'champs', COALESCE((SELECT JSONB_AGG(JSONB_BUILD_OBJECT('id', champ.id, 'code', champ.code, 'valeur', champ.valeur, 'page', champ.page,
-              'confiance', champ.confiance, 'formatValide', champ.format_valide, 'coherence', champ.coherence,
+              'confiance', champ.confiance, 'formatValide', champ.format_valide, 'coherence', champ.coherence, 'lecture', champ.lecture,
               'revues', COALESCE((SELECT JSONB_AGG(JSONB_BUILD_OBJECT('decision', revue.decision, 'valeur', revue.valeur, 'motif', revue.motif,
                   'par', auteur.email, 'at', revue.created_at) ORDER BY revue.id DESC)
                 FROM document_champ_revues revue JOIN utilisateurs auteur ON auteur.id = revue.revue_par WHERE revue.champ_id = champ.id), '[]'::jsonb)
@@ -80,8 +80,8 @@ export class DocumentAnalysisRepository {
   }
 
   async field(documentId: string, fieldId: string) {
-    return (await this.db.query<{ code: FieldCode; valeur: string | null; formatValide: boolean }>(
-      `SELECT champ.code, champ.valeur, champ.format_valide AS "formatValide" FROM document_champs champ
+    return (await this.db.query<{ code: FieldCode; valeur: string | null; formatValide: boolean; lecture: 'TEXTE' | 'OCR' }>(
+      `SELECT champ.code, champ.valeur, champ.format_valide AS "formatValide", champ.lecture FROM document_champs champ
        JOIN document_analyses lecture ON lecture.id = champ.analyse_id WHERE champ.id = $1 AND lecture.document_id = $2`, [fieldId, documentId])).rows[0] ?? null;
   }
 

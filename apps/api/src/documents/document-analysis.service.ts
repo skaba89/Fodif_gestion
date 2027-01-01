@@ -7,7 +7,7 @@ import { AnalysisJob, AnalysisOutcome, DocumentAnalysisRepository } from './docu
 import { normalizeFieldValue, readFields } from './document-fields';
 import { DocumentStorageService } from './document-storage.service';
 import { ReviewFieldDto } from './dto/review-field.dto';
-import { readPdfText } from './pdf-text';
+import { readDocumentText } from './document-text';
 
 /** Reading aid for the agent. It never changes the document status, the company or the application. */
 @Injectable()
@@ -45,6 +45,9 @@ export class DocumentAnalysisService {
     const motif = dto.motif?.trim() || null;
     if (dto.decision !== 'CONFIRME' && (motif?.length ?? 0) < 3) throw new BadRequestException('Un motif est obligatoire pour corriger ou rejeter une valeur');
     if (dto.decision === 'CONFIRME' && !field.formatValide) throw new BadRequestException('Cette valeur n’a pas le format attendu : corrigez-la ou rejetez-la');
+    if (dto.decision === 'CONFIRME' && field.lecture === 'OCR' && normalizeFieldValue(field.code, dto.valeur ?? '') !== field.valeur) {
+      throw new BadRequestException('Valeur lue sur un scan : saisissez ce qui est écrit sur le document. Si c’est différent, corrigez la valeur');
+    }
     const valeur = dto.decision === 'REJETE' ? null
       : dto.decision === 'CONFIRME' ? field.valeur : normalizeFieldValue(field.code, dto.valeur ?? '');
     if (dto.decision === 'CORRIGE' && !valeur) throw new BadRequestException('La valeur corrigée n’a pas le format attendu');
@@ -101,11 +104,10 @@ export class DocumentAnalysisService {
       return manual('ANTIVIRUS_INDISPONIBLE');
     }
     if (antivirus === 'INFECTE') return manual('FICHIER_INFECTE', antivirus);
-    if (job.mimeType !== 'application/pdf') return manual('IMAGE_SANS_OCR', antivirus);
 
-    const text = await readPdfText(buffer);
+    const text = await readDocumentText(buffer);
     if ('failure' in text) return manual(text.failure, antivirus);
     if (!text.pages.some((page) => page.trim())) return manual('SCAN_SANS_TEXTE', antivirus, text.pages.length);
-    return { motif: null, antivirus, pages: text.pages.length, champs: readFields(job.typeDocument, text.pages, job) };
+    return { motif: null, antivirus, pages: text.pages.length, champs: readFields(job.typeDocument, text.pages, job, text.scans) };
   }
 }

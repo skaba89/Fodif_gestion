@@ -63,7 +63,7 @@ Seuil proposé, à valider : 95 % des lectures sous 2 s avec 20 utilisateurs. De
 | P04 Garanties | #251, #252 | PASS | DEC-009 |
 | P05 Risques et score | #253, #262 | PASS | DEC-010, DEC-011 ; exposition nette non calculée |
 | P06 Connecteur IA | #248 | PASS hors connexion ; passerelle réelle NOT RUN | Désactivé par défaut |
-| P07 Lecture des documents | #254, #261 | PASS pour les PDF avec texte | OCR des scans et photos non livré |
+| P07 Lecture des documents | #254, #261, lot OCR | PASS sur des pièces fictives | Seuils à vérifier sur des pièces anonymisées |
 | P08 Relevés bancaires | #250 | PASS | Formats réels des banques ; frais et écarts (DEC-005) |
 | P09 Trésorerie Kora | #255 | PASS sur données inventées | Connexion réelle BLOCKED : convention |
 | P10 Indicateurs | #257 | PASS | Définitions à valider ; le cockpit a les siennes |

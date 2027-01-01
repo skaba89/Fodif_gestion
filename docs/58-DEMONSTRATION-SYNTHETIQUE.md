@@ -47,7 +47,7 @@ Les mêmes parcours sont exécutés par Playwright à chaque CI.
 ## À ne pas présenter comme opérationnel
 
 - Assistant IA : connecteur désactivé, jamais essayé sur la passerelle réelle.
-- Lecture des photos et des scans : pas d'OCR.
+- Scans et photos : lus sur des images fabriquées seulement, jamais sur de vraies pièces.
 - Liaison Kora Finance : chiffres inventés, sans connexion.
 - Saisie hors ligne : essayée sur Chromium, pas sur un téléphone réel.
 - Paiements : l'application les enregistre, elle n'en envoie aucun.
