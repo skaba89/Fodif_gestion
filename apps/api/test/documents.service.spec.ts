@@ -20,13 +20,15 @@ const file = {
 // stays a pure pass-through: these existing tests' behaviour is otherwise unchanged by this axis.
 const clamavDisabled = { scan: jest.fn().mockResolvedValue({ scanned: false }) };
 
+const workload = { get: jest.fn().mockResolvedValue({}) };
+
 describe('DocumentsService security', () => {
   it('refuses an upload when the owned application is no longer editable', async () => {
     const repository = {
       findOwnedApplication: jest.fn().mockResolvedValue({ entrepriseId: pme.entrepriseId, statut: 'SOUMIS' }),
     };
     const storage = { upload: jest.fn() };
-    const service = new DocumentsService(repository as never, storage as never, clamavDisabled as never);
+    const service = new DocumentsService(repository as never, storage as never, clamavDisabled as never, workload as never);
 
     await expect(service.uploadOwn(pme, '33333333-3333-4333-8333-333333333333', 'RCCM', file))
       .rejects.toBeInstanceOf(ForbiddenException);
@@ -39,7 +41,7 @@ describe('DocumentsService security', () => {
       create: jest.fn().mockRejectedValue(new Error('database failure')),
     };
     const storage = { upload: jest.fn(), delete: jest.fn().mockResolvedValue(undefined) };
-    const service = new DocumentsService(repository as never, storage as never, clamavDisabled as never);
+    const service = new DocumentsService(repository as never, storage as never, clamavDisabled as never, workload as never);
 
     await expect(service.uploadOwn(pme, '33333333-3333-4333-8333-333333333333', 'RCCM', file)).rejects.toThrow('database failure');
     const key = storage.upload.mock.calls[0][0] as string;
@@ -54,39 +56,51 @@ describe('DocumentsService security', () => {
       findOwnedById: jest.fn().mockResolvedValue({ storageKey: 'private/key', checksumSha256: 'invalid', nomFichier: 'rccm.pdf' }),
     };
     const storage = { download: jest.fn().mockResolvedValue({ buffer: pdfBuffer, contentType: 'application/pdf' }) };
-    const service = new DocumentsService(repository as never, storage as never, clamavDisabled as never);
+    const service = new DocumentsService(repository as never, storage as never, clamavDisabled as never, workload as never);
 
     await expect(service.downloadOwn(pme, '44444444-4444-4444-8444-444444444444'))
       .rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
   it('requires an agent comment for rejected or incomplete documents', async () => {
-    const service = new DocumentsService({ verify: jest.fn() } as never, {} as never, clamavDisabled as never);
+    const service = new DocumentsService({ verify: jest.fn() } as never, {} as never, clamavDisabled as never, workload as never);
     await expect(service.verify(pme, '44444444-4444-4444-8444-444444444444', 'REJETE'))
       .rejects.toBeInstanceOf(BadRequestException);
   });
 
   // Axe E6 (docs/14-ROADMAP-SAAS-PREMIUM.md) - document versioning.
   it('verify() throws NotFoundException when the document does not exist', async () => {
-    const repository = { verify: jest.fn().mockResolvedValue({ outcome: 'NOT_FOUND' }) };
-    const service = new DocumentsService(repository as never, {} as never, clamavDisabled as never);
+    const repository = { findById: jest.fn().mockResolvedValue(null), verify: jest.fn() };
+    const service = new DocumentsService(repository as never, {} as never, clamavDisabled as never, workload as never);
     await expect(service.verify(pme, '44444444-4444-4444-8444-444444444444', 'VALIDE'))
       .rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('verify() throws ConflictException, not a silent no-op, when the document has been replaced by a newer upload', async () => {
-    const repository = { verify: jest.fn().mockResolvedValue({ outcome: 'SUPERSEDED' }) };
-    const service = new DocumentsService(repository as never, {} as never, clamavDisabled as never);
+    const repository = { findById: jest.fn().mockResolvedValue({ dossierId: 'd1' }), verify: jest.fn().mockResolvedValue({ outcome: 'SUPERSEDED' }) };
+    const service = new DocumentsService(repository as never, {} as never, clamavDisabled as never, workload as never);
     await expect(service.verify(pme, '44444444-4444-4444-8444-444444444444', 'VALIDE'))
       .rejects.toBeInstanceOf(ConflictException);
   });
 
   it('verify() succeeds on the current version of a document', async () => {
-    const repository = { verify: jest.fn().mockResolvedValue({ outcome: 'OK', id: 'doc-1' }) };
-    const service = new DocumentsService(repository as never, {} as never, clamavDisabled as never);
+    const repository = { findById: jest.fn().mockResolvedValue({ dossierId: 'd1' }), verify: jest.fn().mockResolvedValue({ outcome: 'OK', id: 'doc-1' }) };
+    const service = new DocumentsService(repository as never, {} as never, clamavDisabled as never, workload as never);
     await expect(service.verify(pme, 'doc-1', 'VALIDE')).resolves.toEqual({
       id: 'doc-1', statutVerification: 'VALIDE', verificationComment: null,
     });
+  });
+
+  it('neither verifies nor downloads a document outside the agent workload', async () => {
+    const repository = { findById: jest.fn().mockResolvedValue({ dossierId: 'd1' }), verify: jest.fn(), recordAccess: jest.fn() };
+    const storage = { download: jest.fn() };
+    const refused = { get: jest.fn().mockRejectedValue(new ForbiddenException()) };
+    const service = new DocumentsService(repository as never, storage as never, clamavDisabled as never, refused as never);
+    await expect(service.verify(pme, 'doc-1', 'VALIDE')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.downloadForReview(pme, 'doc-1')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(refused.get).toHaveBeenCalledWith(pme, 'd1');
+    expect(repository.verify).not.toHaveBeenCalled();
+    expect(storage.download).not.toHaveBeenCalled();
   });
 
   // Axe E6 (docs/14-ROADMAP-SAAS-PREMIUM.md) - antivirus scanning.
@@ -94,7 +108,7 @@ describe('DocumentsService security', () => {
     const repository = { findOwnedApplication: jest.fn() };
     const storage = { upload: jest.fn() };
     const clamav = { scan: jest.fn().mockResolvedValue({ scanned: true, infected: true, signature: 'Eicar-Test-Signature' }) };
-    const service = new DocumentsService(repository as never, storage as never, clamav as never);
+    const service = new DocumentsService(repository as never, storage as never, clamav as never, workload as never);
 
     await expect(service.uploadOwn(pme, '33333333-3333-4333-8333-333333333333', 'RCCM', file))
       .rejects.toThrow(/Eicar-Test-Signature/);
@@ -110,7 +124,7 @@ describe('DocumentsService security', () => {
     };
     const storage = { upload: jest.fn().mockResolvedValue(undefined) };
     const clamav = { scan: jest.fn().mockResolvedValue({ scanned: true, infected: false }) };
-    const service = new DocumentsService(repository as never, storage as never, clamav as never);
+    const service = new DocumentsService(repository as never, storage as never, clamav as never, workload as never);
 
     await expect(service.uploadOwn(pme, '33333333-3333-4333-8333-333333333333', 'RCCM', file)).resolves.toEqual({ id: 'doc-1' });
     expect(storage.upload).toHaveBeenCalled();
@@ -120,7 +134,7 @@ describe('DocumentsService security', () => {
     const repository = { findOwnedApplication: jest.fn() };
     const storage = { upload: jest.fn() };
     const clamav = { scan: jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED')) };
-    const service = new DocumentsService(repository as never, storage as never, clamav as never);
+    const service = new DocumentsService(repository as never, storage as never, clamav as never, workload as never);
 
     await expect(service.uploadOwn(pme, '33333333-3333-4333-8333-333333333333', 'RCCM', file))
       .rejects.toBeInstanceOf(ServiceUnavailableException);

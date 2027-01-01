@@ -77,7 +77,8 @@ export class DocumentsRepository {
     return result.rows[0] ?? null;
   }
 
-  async listForReview() {
+  /** The applications AgentApplicationsService lets this agent open: unassigned, assigned to them, or handled by them. */
+  async listForReview(agentId: string) {
     const result = await this.db.query(
       `${DOCUMENT_SELECT},
         d.numero_dossier AS "numeroDossier",
@@ -86,7 +87,11 @@ export class DocumentsRepository {
        JOIN dossiers_financement d ON d.id = doc.dossier_id
        JOIN entreprises e ON e.id = d.entreprise_id
        WHERE doc.statut_verification IN ('A_VERIFIER', 'A_COMPLETER') AND doc.superseded_by IS NULL
+         AND (d.agent_responsable_id = $1
+           OR (d.agent_responsable_id IS NULL AND d.statut IN ('SOUMIS', 'EN_INSTRUCTION', 'COMPLEMENT_REQUIS'))
+           OR EXISTS (SELECT 1 FROM dossier_statuts_historique h WHERE h.dossier_id = d.id AND h.utilisateur_id = $1))
        ORDER BY doc.created_at ASC`,
+      [agentId],
     );
     return result.rows;
   }

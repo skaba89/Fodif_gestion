@@ -15,6 +15,8 @@ import { createHash } from 'node:crypto';
 import { createServer, Server, Socket } from 'node:net';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { AgentApplicationsRepository } from '../../src/agent-applications/agent-applications.repository';
+import { AgentApplicationsService } from '../../src/agent-applications/agent-applications.service';
 import { AuthenticatedUser } from '../../src/auth/auth-user.interface';
 import { ClamAvService } from '../../src/documents/clamav.service';
 import { DocumentsRepository } from '../../src/documents/documents.repository';
@@ -49,12 +51,14 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
   let integrationStorage: IntegrationStorage;
   let repository: DocumentsRepository;
   let service: DocumentsService;
+  let applications: AgentApplicationsService;
   let agent: { sub: string };
 
   beforeAll(async () => {
     [integrationDb, integrationStorage] = await Promise.all([startIntegrationDatabase(), startIntegrationStorage()]);
     repository = new DocumentsRepository(integrationDb.db);
-    service = new DocumentsService(repository, integrationStorage.storage, clamavDisabled);
+    applications = new AgentApplicationsService(new AgentApplicationsRepository(integrationDb.db));
+    service = new DocumentsService(repository, integrationStorage.storage, clamavDisabled, applications);
   }, 180_000);
 
   afterAll(async () => {
@@ -76,7 +80,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
 
   describe('uploadOwn / downloadOwn round trip', () => {
     it('stores the exact bytes in real S3 and returns them unmodified on download, with the right filename and content type', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const uploaded = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes, 'application/pdf', 'Registre RCCM.pdf'));
 
       const downloaded = await service.downloadOwn(pmeUser(dossier.entrepriseId), (uploaded as unknown as { id: string }).id);
@@ -87,7 +91,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('persists a checksum matching the real uploaded content, and stores the object at the announced storage key', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const uploaded = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'NIF', multerFile(jpegBytes, 'image/jpeg', 'piece.jpg')) as unknown as {
         id: string; storageKey: string; checksumSha256: string;
       };
@@ -102,7 +106,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
 
   describe('storage integrity check', () => {
     it('downloadOwn refuses corrupted storage content even though the DB metadata is untouched', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const uploaded = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes)) as unknown as {
         id: string; storageKey: string;
       };
@@ -115,7 +119,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('downloadForReview is equally protected by the same integrity check', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const uploaded = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes)) as unknown as {
         id: string; storageKey: string;
       };
@@ -127,16 +131,16 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
 
   describe('PME ownership isolation', () => {
     it("never returns another company's document to downloadOwn - not found, not the real data", async () => {
-      const ownerDossier = await seedEditableDossier(integrationDb.pool);
-      const otherDossier = await seedEditableDossier(integrationDb.pool);
+      const ownerDossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
+      const otherDossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const uploaded = await service.uploadOwn(pmeUser(ownerDossier.entrepriseId), ownerDossier.dossierId, 'RCCM', multerFile(pdfBytes)) as unknown as { id: string };
 
       await expect(service.downloadOwn(pmeUser(otherDossier.entrepriseId), uploaded.id)).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it("excludes another company's documents from listOwn even when scoped to the right dossier id would otherwise match", async () => {
-      const ownerDossier = await seedEditableDossier(integrationDb.pool);
-      const otherDossier = await seedEditableDossier(integrationDb.pool);
+      const ownerDossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
+      const otherDossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       await service.uploadOwn(pmeUser(ownerDossier.entrepriseId), ownerDossier.dossierId, 'RCCM', multerFile(pdfBytes));
 
       const list = await service.listOwn(pmeUser(otherDossier.entrepriseId), ownerDossier.dossierId);
@@ -144,8 +148,8 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('refuses an upload against a dossier owned by another company (application not found for this PME)', async () => {
-      const ownerDossier = await seedEditableDossier(integrationDb.pool);
-      const otherDossier = await seedEditableDossier(integrationDb.pool);
+      const ownerDossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
+      const otherDossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
 
       await expect(
         service.uploadOwn(pmeUser(otherDossier.entrepriseId), ownerDossier.dossierId, 'RCCM', multerFile(pdfBytes)),
@@ -163,7 +167,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('refuses a document type outside the allowed list', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
 
       await expect(
         service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'NOT_A_REAL_TYPE', multerFile(pdfBytes)),
@@ -171,7 +175,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('refuses a file whose bytes do not match any known signature, even with an allowed mimetype claimed', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const notAFile = multerFile(Buffer.from('just some plain text, not a real document'), 'application/pdf');
 
       await expect(
@@ -180,7 +184,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('refuses a file whose claimed mimetype does not match its real (sniffed) signature - spoofing protection', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       // Real bytes are a JPEG, but the claimed mimetype says PDF - MIME_SIGNATURE_MISMATCH.
       const spoofed = multerFile(jpegBytes, 'application/pdf', 'piece.pdf');
 
@@ -204,7 +208,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
 
   describe('verify workflow', () => {
     it('records the verification decision and writes an audit trail from A_VERIFIER to VALIDE', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const uploaded = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes)) as unknown as { id: string };
 
       const result = await service.verify(agentUser(), uploaded.id, 'VALIDE');
@@ -230,7 +234,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('requires a comment when rejecting a document (A_COMPLETER) and stores it', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const uploaded = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes)) as unknown as { id: string };
 
       await expect(service.verify(agentUser(), uploaded.id, 'A_COMPLETER')).rejects.toBeInstanceOf(BadRequestException);
@@ -250,7 +254,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
   // real DB, not just the mocked unit spec (test/documents.service.spec.ts).
   describe('document versioning (axe E6)', () => {
     it('marks the prior document of the same type as superseded when a newer one is uploaded, leaving the new one current', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const first = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes, 'application/pdf', 'rccm-v1.pdf')) as unknown as { id: string };
       const second = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes, 'application/pdf', 'rccm-v2.pdf')) as unknown as { id: string };
 
@@ -266,8 +270,8 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('does not touch a document of a different type or a different dossier when superseding', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
-      const otherDossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
+      const otherDossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const otherType = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'NIF', multerFile(jpegBytes, 'image/jpeg', 'nif.jpg')) as unknown as { id: string };
       const otherDossierDoc = await service.uploadOwn(pmeUser(otherDossier.entrepriseId), otherDossier.dossierId, 'RCCM', multerFile(pdfBytes)) as unknown as { id: string };
 
@@ -281,18 +285,18 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('excludes a superseded document from listForReview, keeping only the current version', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes, 'application/pdf', 'rccm-v1.pdf'));
       const second = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes, 'application/pdf', 'rccm-v2.pdf')) as unknown as { id: string };
 
-      const pending = await service.listForReview() as unknown as Array<{ id: string; dossierId: string }>;
+      const pending = await service.listForReview(agentUser()) as unknown as Array<{ id: string; dossierId: string }>;
       const forThisDossier = pending.filter((doc) => doc.dossierId === dossier.dossierId);
       expect(forThisDossier).toHaveLength(1);
       expect(forThisDossier[0].id).toBe(second.id);
     });
 
     it('refuses to verify a superseded document with a conflict, rather than silently recording a decision nobody will see', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const first = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes, 'application/pdf', 'rccm-v1.pdf')) as unknown as { id: string };
       await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes, 'application/pdf', 'rccm-v2.pdf'));
 
@@ -303,7 +307,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('still verifies the current version normally after an older version has been superseded', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes, 'application/pdf', 'rccm-v1.pdf'));
       const second = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes, 'application/pdf', 'rccm-v2.pdf')) as unknown as { id: string };
 
@@ -315,7 +319,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('still lists every version (current and superseded) in listOwn, so a PME can see its own upload history', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes, 'application/pdf', 'rccm-v1.pdf'));
       await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes, 'application/pdf', 'rccm-v2.pdf'));
 
@@ -324,9 +328,31 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
   });
 
+  describe('agent workload isolation', () => {
+    it('hides the documents of a colleague and of a draft, and shows those of an unassigned application', async () => {
+      const seeds = await Promise.all([1, 2, 3].map(() => seedEditableDossier(integrationDb.pool)));
+      const [colleague, unassigned, draft] = await Promise.all(seeds.map(async (dossier) => (
+        await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes)) as unknown as { id: string }
+      ).id));
+      const other = (await seedUser(integrationDb.pool)).id;
+      await integrationDb.pool.query(`UPDATE dossiers_financement SET statut = 'EN_INSTRUCTION', agent_responsable_id = $2 WHERE id = $1`, [seeds[0].dossierId, other]);
+      await integrationDb.pool.query(`UPDATE dossiers_financement SET statut = 'SOUMIS' WHERE id = $1`, [seeds[1].dossierId]);
+      await integrationDb.pool.query(`UPDATE dossiers_financement SET statut = 'BROUILLON' WHERE id = $1`, [seeds[2].dossierId]);
+
+      const visible = (await service.listForReview(agentUser())).map((row) => row.id);
+      expect(visible).toEqual([unassigned]);
+      for (const id of [colleague, draft]) {
+        await expect(service.downloadForReview(agentUser(), id)).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(service.verify(agentUser(), id, 'VALIDE')).rejects.toBeInstanceOf(ForbiddenException);
+      }
+      expect((await service.listForReview({ ...agentUser(), sub: other })).map((row) => row.id).sort()).toEqual([colleague, unassigned].sort());
+      expect((await integrationDb.pool.query(`SELECT COUNT(*)::INT AS total FROM dossier_documents WHERE statut_verification <> 'A_VERIFIER'`)).rows[0].total).toBe(0);
+    });
+  });
+
   describe('access audit logging', () => {
     it('logs a DOCUMENT_DOWNLOAD_PME entry when the owning PME downloads its own document', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const uploaded = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes)) as unknown as { id: string };
 
       await service.downloadOwn(pmeUser(dossier.entrepriseId), uploaded.id);
@@ -339,7 +365,7 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
     });
 
     it('logs a DOCUMENT_DOWNLOAD_AGENT entry, distinct from the PME action, when an agent reviews the document', async () => {
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
       const uploaded = await service.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes)) as unknown as { id: string };
 
       await service.downloadForReview(agentUser(), uploaded.id);
@@ -412,8 +438,8 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
       const fake = await startFakeClamd((received) => `stream: ${received.includes(eicarSignature) ? 'Eicar-Test-Signature FOUND' : 'OK'}\0`);
       try {
         const clamav = new ClamAvService(configOf({ CLAMAV_HOST: '127.0.0.1', CLAMAV_PORT: String(fake.port) }));
-        const scannedService = new DocumentsService(repository, integrationStorage.storage, clamav);
-        const dossier = await seedEditableDossier(integrationDb.pool);
+        const scannedService = new DocumentsService(repository, integrationStorage.storage, clamav, applications);
+        const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
 
         await expect(scannedService.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(eicar)))
           .rejects.toThrow(/Eicar-Test-Signature/);
@@ -431,8 +457,8 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
       const fake = await startFakeClamd(() => 'stream: OK\0');
       try {
         const clamav = new ClamAvService(configOf({ CLAMAV_HOST: '127.0.0.1', CLAMAV_PORT: String(fake.port) }));
-        const scannedService = new DocumentsService(repository, integrationStorage.storage, clamav);
-        const dossier = await seedEditableDossier(integrationDb.pool);
+        const scannedService = new DocumentsService(repository, integrationStorage.storage, clamav, applications);
+        const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
 
         const uploaded = await scannedService.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes)) as unknown as { id: string };
         expect(uploaded.id).toBeTruthy();
@@ -445,8 +471,8 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
       const fake = await startFakeClamd(() => 'stream: /tmp/x: Access denied. ERROR\0');
       try {
         const clamav = new ClamAvService(configOf({ CLAMAV_HOST: '127.0.0.1', CLAMAV_PORT: String(fake.port) }));
-        const scannedService = new DocumentsService(repository, integrationStorage.storage, clamav);
-        const dossier = await seedEditableDossier(integrationDb.pool);
+        const scannedService = new DocumentsService(repository, integrationStorage.storage, clamav, applications);
+        const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
 
         await expect(scannedService.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes)))
           .rejects.toBeInstanceOf(ServiceUnavailableException);
@@ -460,8 +486,8 @@ describe('Secure documents (real PostgreSQL + real S3)', () => {
       const deadPort = fake.port;
       await fake.close(); // now nothing is listening on deadPort
       const clamav = new ClamAvService(configOf({ CLAMAV_HOST: '127.0.0.1', CLAMAV_PORT: String(deadPort) }));
-      const scannedService = new DocumentsService(repository, integrationStorage.storage, clamav);
-      const dossier = await seedEditableDossier(integrationDb.pool);
+      const scannedService = new DocumentsService(repository, integrationStorage.storage, clamav, applications);
+      const dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
 
       await expect(scannedService.uploadOwn(pmeUser(dossier.entrepriseId), dossier.dossierId, 'RCCM', multerFile(pdfBytes)))
         .rejects.toBeInstanceOf(ServiceUnavailableException);

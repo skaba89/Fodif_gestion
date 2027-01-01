@@ -78,8 +78,8 @@ export class DocumentsController {
   @Get('review/pending')
   @RequireRoles('AGENT_FODIP')
   @RequirePermissions('document.read')
-  listForReview() {
-    return this.documents.listForReview();
+  listForReview(@Req() request: AuthenticatedRequest) {
+    return this.documents.listForReview(request.user);
   }
 
   @Get('review/:documentId/download')

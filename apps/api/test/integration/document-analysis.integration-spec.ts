@@ -30,9 +30,9 @@ describe('Document analysis (real PostgreSQL + real S3)', () => {
   beforeAll(async () => {
     [integrationDb, integrationStorage] = await Promise.all([startIntegrationDatabase(), startIntegrationStorage()]);
     repository = new DocumentAnalysisRepository(integrationDb.db);
-    documents = new DocumentsService(new DocumentsRepository(integrationDb.db), integrationStorage.storage, new ClamAvService({ get: () => undefined } as never));
-    analyses = new DocumentAnalysisService(repository, integrationStorage.storage, { scan } as unknown as ClamAvService,
-      new AgentApplicationsService(new AgentApplicationsRepository(integrationDb.db)));
+    const applications = new AgentApplicationsService(new AgentApplicationsRepository(integrationDb.db));
+    documents = new DocumentsService(new DocumentsRepository(integrationDb.db), integrationStorage.storage, new ClamAvService({ get: () => undefined } as never), applications);
+    analyses = new DocumentAnalysisService(repository, integrationStorage.storage, { scan } as unknown as ClamAvService, applications);
   }, 180_000);
 
   afterAll(async () => { await Promise.all([integrationDb.stop(), integrationStorage.stop()]); });
