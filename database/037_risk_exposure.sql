@@ -8,7 +8,8 @@ WITH instalment AS (
         LEAST(echeance.capital_du, GREATEST(COALESCE(SUM(paiement.montant_paye), 0) - echeance.interet_du, 0)) AS capital_paye
     FROM echeances echeance
     LEFT JOIN remboursements paiement ON paiement.echeance_id = echeance.id
-    GROUP BY echeance.id
+    -- Every column is listed: relying on the primary key makes pg_dump split the view and fail to restore it.
+    GROUP BY echeance.id, echeance.financement_id, echeance.date_echeance, echeance.montant_total_du, echeance.capital_du, echeance.interet_du
 ), loan AS (
     SELECT financement_id, SUM(capital_paye) AS capital_paye,
         COALESCE(SUM(montant_total_du - paye) FILTER (WHERE date_echeance < CURRENT_DATE AND paye < montant_total_du), 0) AS retard,
