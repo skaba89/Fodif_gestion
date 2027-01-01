@@ -387,7 +387,10 @@ jobs:
 
       - name: Install Playwright browsers
         if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
-        run: pnpm --filter @fodip/web exec playwright install --with-deps chromium firefox webkit
+        # Normally under a minute. A stalled download once used 26 of the job's 35 minutes: stop it and try once more.
+        run: |
+          install() { timeout --kill-after=10 300 pnpm --filter @fodip/web exec playwright install --with-deps chromium firefox webkit; }
+          install || install
 
       - name: Web e2e tests (Chromium/Firefox/WebKit desktop matrix)
         if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
