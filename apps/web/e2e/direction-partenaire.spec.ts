@@ -104,7 +104,8 @@ test.describe('Portail Partenaire bancaire', () => {
     await expect(financingSurface.getByText('FIN-2026-DEMO01', { exact: true })).toBeVisible();
     await expectNoSeriousViolations(page);
 
-    await financingSurface.getByRole('link', { name: 'Gérer' }).click();
+    // Other journeys give this bank more financings: open the seeded one, whose state is known below.
+    await financingSurface.getByRole('link', { name: 'Gérer' }).and(page.locator('[href$="/80000000-0000-4000-8000-000000000001"]')).click();
     await expect(page).toHaveURL(/\/partenaire\/financements\/[0-9a-f-]+$/);
     await expect(page.getByRole('heading', { name: 'FIN-2026-DEMO01' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Décaissements' })).toBeVisible();
