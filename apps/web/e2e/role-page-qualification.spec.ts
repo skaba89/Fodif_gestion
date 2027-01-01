@@ -59,6 +59,7 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
       source: '/auditeur/dossiers/[id]',
       sample: '/auditeur/dossiers/60000000-0000-4000-8000-000000000002',
     },
+    { source: '/auditeur/garanties', sample: '/auditeur/garanties' },
     {
       source: '/auditeur/financements/[id]',
       sample: '/auditeur/financements/80000000-0000-4000-8000-000000000001',
@@ -72,6 +73,7 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
       source: '/comite/dossiers/[id]',
       sample: '/comite/dossiers/60000000-0000-4000-8000-000000000005',
     },
+    { source: '/comite/garanties', sample: '/comite/garanties' },
     { source: '/comite/programmes', sample: '/comite/programmes' },
   ],
   direction: [
@@ -99,6 +101,7 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
   partenaire: [
     { source: '/partenaire', sample: '/partenaire', expected: '/partenaire/tableau-de-bord' },
     { source: '/partenaire/tableau-de-bord', sample: '/partenaire/tableau-de-bord' },
+    { source: '/partenaire/garanties', sample: '/partenaire/garanties' },
     { source: '/partenaire/operations', sample: '/partenaire/operations' },
     { source: '/partenaire/financements', sample: '/partenaire/financements' },
     {
@@ -157,7 +160,8 @@ const API_READS: Record<string, string[]> = {
   '/api/direction/dashboard': ['ANALYSTE', 'DIRECTION_FODIP'],
   '/api/direction/financements': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
   '/api/direction/financements/eligibles': ['DIRECTION_FODIP'],
-  '/api/direction/garanties': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
+  '/api/direction/garanties': ['ANALYSTE', 'AUDITEUR', 'COMITE_FINANCEMENT', 'DIRECTION_FODIP'],
+  '/api/partenaire/garanties': ['PARTENAIRE_BANCAIRE'],
   '/api/direction/programmes': ['DIRECTION_FODIP'],
   '/api/direction/rapprochements': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
   '/api/direction/rapprochements/imports': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
@@ -177,6 +181,8 @@ const API_WRITES: Record<string, string[]> = {
   [`/api/direction/financements/${ANY_ID}/remboursements`]: ['DIRECTION_FODIP'],
   '/api/direction/garanties': ['DIRECTION_FODIP'],
   [`/api/direction/garanties/${ANY_ID}/engage`]: ['DIRECTION_FODIP'],
+  [`/api/direction/garanties/claims/${ANY_ID}/reject`]: ['DIRECTION_FODIP'],
+  [`/api/partenaire/garanties/${ANY_ID}/claims`]: ['PARTENAIRE_BANCAIRE'],
   '/api/direction/rapprochements': ['DIRECTION_FODIP'],
   '/api/direction/rapprochements/imports': ['DIRECTION_FODIP'],
   [`/api/direction/rapprochements/imports/${ANY_ID}/integrate`]: ['DIRECTION_FODIP'],

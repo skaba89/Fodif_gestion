@@ -4,6 +4,7 @@ import { AccountMenu } from '../_shared/AccountMenu';
 const navItems = [
   { label: 'Tableau de bord', href: '/partenaire/tableau-de-bord' },
   { label: 'Portefeuille', href: '/partenaire/financements' },
+  { label: 'Garanties', href: '/partenaire/garanties' },
   { label: 'Mes opérations', href: '/partenaire/operations' },
   { label: 'Mes données', href: '/mes-donnees' },
 ];

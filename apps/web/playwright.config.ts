@@ -68,16 +68,16 @@ const ROLE_PAGE_QUALIFICATION_SPEC = /role-page-qualification\.spec\.ts$/;
 // Replaying it on every project would reuse comite@ alongside workflow/executive-demo and spend
 // the same protected login budget without adding a distinct business path.
 const COMMITTEE_WORKSPACE_SPEC = /committee-workspace\.spec\.ts$/;
-// One Direction login, and a server-side journey that does not vary by engine: Chromium only.
-const STATEMENT_IMPORT_SPEC = /bank-statement-import\.spec\.ts$/;
-const DESKTOP_SECONDARY_IGNORES = [STATEMENT_IMPORT_SPEC, ...HEAVY_LOGIN_SPECS, ROLE_PAGE_QUALIFICATION_SPEC, COMMITTEE_WORKSPACE_SPEC];
+// One login per account, and server-side journeys that do not vary by engine: Chromium only.
+const SERVER_JOURNEY_SPECS = /(bank-statement-import|guarantees)\.spec\.ts$/;
+const DESKTOP_SECONDARY_IGNORES = [SERVER_JOURNEY_SPECS, ...HEAVY_LOGIN_SPECS, ROLE_PAGE_QUALIFICATION_SPEC, COMMITTEE_WORKSPACE_SPEC];
 
 // responsive-overflow.spec.ts already iterates the complete 1366/1024/768/430/375px viewport
 // matrix inside one authenticated test on Chromium, Firefox and WebKit. Replaying that same width
 // matrix in both emulated-device projects adds no distinct layout coverage and needlessly spends
 // two more requests from the shared qualification Agent's 5-per-60s login budget.
 const RESPONSIVE_OVERFLOW_SPEC = /responsive-overflow\.spec\.ts$/;
-const MOBILE_IGNORES = [STATEMENT_IMPORT_SPEC, ...HEAVY_LOGIN_SPECS, RESPONSIVE_OVERFLOW_SPEC, COMMITTEE_WORKSPACE_SPEC];
+const MOBILE_IGNORES = [SERVER_JOURNEY_SPECS, ...HEAVY_LOGIN_SPECS, RESPONSIVE_OVERFLOW_SPEC, COMMITTEE_WORKSPACE_SPEC];
 
 // PR #91 added an authenticated Banque accessibility journey that already opens the portfolio and
 // financing detail on every project. Replaying the separate functional Banque journey as well on
