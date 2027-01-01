@@ -38,11 +38,11 @@ export class DashboardQueryDto {
 
   @ApiPropertyOptional({ format: 'date', description: 'Début de période (inclus), format AAAA-MM-JJ' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   from?: string;
 
   @ApiPropertyOptional({ format: 'date', description: 'Fin de période (inclus), format AAAA-MM-JJ' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   to?: string;
 }

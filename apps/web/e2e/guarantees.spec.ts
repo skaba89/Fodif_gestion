@@ -84,4 +84,18 @@ test('a bank claims a guarantee, then the Direction decides it and needs a secon
   await expect(page.getByText('Scénario calculé.')).toBeVisible();
   await page.getByRole('button', { name: 'Figer un instantané' }).click();
   await expect(page.getByTestId('risk-snapshot').first()).toBeVisible();
+
+  // Same session: totals, detail, export and the control against the transaction tables.
+  await page.goto('/direction/indicateurs');
+  await expect(page.getByTestId('indicator-control').filter({ hasText: 'Montant décaissé' })).toContainText('concordant');
+  await expect(page.getByTestId('indicator-EXPOSITION_GARANTIE')).toContainText(/[1-9]/);
+  await page.getByRole('button', { name: 'Détail : Montant décaissé' }).click();
+  await expect(page.getByRole('region', { name: 'Détail de l’indicateur' })).toContainText(/[1-9]\d* ligne\(s\), page 1/);
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Exporter en CSV' }).click();
+  expect((await download).suggestedFilename()).toBe('indicateur-decaisse.csv');
+  await page.getByLabel('Du', { exact: true }).fill('2001-01-01');
+  await page.getByLabel('Au', { exact: true }).fill('2001-12-31');
+  await page.getByRole('button', { name: 'Appliquer' }).click();
+  await expect(page.getByTestId('rate-REGLEMENT')).toContainText('non calculable');
 });
