@@ -85,6 +85,7 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
     { source: '/direction/garanties', sample: '/direction/garanties' },
     { source: '/direction/programmes', sample: '/direction/programmes' },
     { source: '/direction/rapprochements', sample: '/direction/rapprochements' },
+    { source: '/direction/risques', sample: '/direction/risques' },
     { source: '/direction/tableau-de-bord', sample: '/direction/tableau-de-bord' },
   ],
   entrepreneur: [
@@ -165,6 +166,7 @@ const API_READS: Record<string, string[]> = {
   '/api/direction/programmes': ['DIRECTION_FODIP'],
   '/api/direction/rapprochements': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
   '/api/direction/rapprochements/imports': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
+  '/api/direction/risques': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
   '/api/partenaire/financements': ['PARTENAIRE_BANCAIRE'],
   '/api/partenaire/operations': ['PARTENAIRE_BANCAIRE'],
   '/api/pme/dossiers': ['PME'],
@@ -188,6 +190,8 @@ const API_WRITES: Record<string, string[]> = {
   '/api/direction/rapprochements': ['DIRECTION_FODIP'],
   '/api/direction/rapprochements/imports': ['DIRECTION_FODIP'],
   [`/api/direction/rapprochements/imports/${ANY_ID}/integrate`]: ['DIRECTION_FODIP'],
+  '/api/direction/risques/thresholds': ['DIRECTION_FODIP'],
+  '/api/direction/risques/snapshots': ['DIRECTION_FODIP'],
   [`/api/partenaire/financements/${ANY_ID}/decaissements`]: ['PARTENAIRE_BANCAIRE'],
 };
 
