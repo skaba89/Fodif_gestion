@@ -36,7 +36,8 @@ manuelle reste toujours possible.
 ## Avant une intégration réelle
 
 Convention entre le FODIP et Kora Finance, texte de consentement validé, identification de l'entreprise des deux
-côtés, accès autorisé, environnement de recette, durée de conservation. Une sauvegarde faite avant un retrait contient encore les totaux : sa durée de
+côtés, accès autorisé, environnement de recette, durée de conservation. Ces totaux ne figurent pas encore dans
+l'export « Mes données ». Une sauvegarde faite avant un retrait contient encore les totaux : sa durée de
 conservation doit être fixée.
 
 ## Retour arrière
