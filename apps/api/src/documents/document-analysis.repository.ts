@@ -34,14 +34,14 @@ export class DocumentAnalysisRepository {
   /** Takes one waiting job, or one whose instance stopped: no job is lost or run by two instances at once. */
   async claim(): Promise<AnalysisJob | null> {
     return (await this.db.query<AnalysisJob>(
-      `UPDATE document_analyses analyse SET statut = 'EN_COURS', demarree_at = NOW()
+      `UPDATE document_analyses lecture SET statut = 'EN_COURS', demarree_at = NOW()
        FROM dossier_documents doc JOIN dossiers_financement dossier ON dossier.id = doc.dossier_id
        JOIN entreprises entreprise ON entreprise.id = dossier.entreprise_id
-       WHERE doc.id = analyse.document_id AND analyse.id = (
+       WHERE doc.id = lecture.document_id AND lecture.id = (
          SELECT id FROM document_analyses
          WHERE statut = 'EN_ATTENTE' OR (statut = 'EN_COURS' AND demarree_at < NOW() - INTERVAL '5 minutes')
          ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-       RETURNING analyse.id, doc.type_document AS "typeDocument", doc.mime_type AS "mimeType", doc.storage_key AS "storageKey",
+       RETURNING lecture.id, doc.type_document AS "typeDocument", doc.mime_type AS "mimeType", doc.storage_key AS "storageKey",
          doc.checksum_sha256 AS "checksumSha256", entreprise.rccm, entreprise.nif`)).rows[0] ?? null;
   }
 
@@ -62,15 +62,15 @@ export class DocumentAnalysisRepository {
   /** Latest analysis of the document, each field with its whole review history. */
   async latest(documentId: string) {
     const row = (await this.db.query<{ analyse: unknown }>(
-      `SELECT (SELECT JSONB_BUILD_OBJECT('id', analyse.id, 'statut', analyse.statut, 'motif', analyse.motif, 'antivirus', analyse.antivirus,
-          'pages', analyse.pages, 'moteur', analyse.version_moteur, 'demandeeAt', analyse.created_at,
+      `SELECT (SELECT JSONB_BUILD_OBJECT('id', lecture.id, 'statut', lecture.statut, 'motif', lecture.motif, 'antivirus', lecture.antivirus,
+          'pages', lecture.pages, 'moteur', lecture.version_moteur, 'demandeeAt', lecture.created_at,
           'champs', COALESCE((SELECT JSONB_AGG(JSONB_BUILD_OBJECT('id', champ.id, 'code', champ.code, 'valeur', champ.valeur, 'page', champ.page,
               'confiance', champ.confiance, 'formatValide', champ.format_valide, 'coherence', champ.coherence,
               'revues', COALESCE((SELECT JSONB_AGG(JSONB_BUILD_OBJECT('decision', revue.decision, 'valeur', revue.valeur, 'motif', revue.motif,
                   'par', auteur.email, 'at', revue.created_at) ORDER BY revue.id DESC)
                 FROM document_champ_revues revue JOIN utilisateurs auteur ON auteur.id = revue.revue_par WHERE revue.champ_id = champ.id), '[]'::jsonb)
-            ) ORDER BY champ.code) FROM document_champs champ WHERE champ.analyse_id = analyse.id), '[]'::jsonb))
-         FROM document_analyses analyse WHERE analyse.document_id = doc.id ORDER BY analyse.created_at DESC LIMIT 1) AS analyse
+            ) ORDER BY champ.code) FROM document_champs champ WHERE champ.analyse_id = lecture.id), '[]'::jsonb))
+         FROM document_analyses lecture WHERE lecture.document_id = doc.id ORDER BY lecture.created_at DESC LIMIT 1) AS analyse
        FROM dossier_documents doc WHERE doc.id = $1`, [documentId])).rows[0];
     return row ? { analyse: row.analyse } : null;
   }
@@ -78,7 +78,7 @@ export class DocumentAnalysisRepository {
   async field(documentId: string, fieldId: string) {
     return (await this.db.query<{ code: FieldCode; valeur: string | null; formatValide: boolean }>(
       `SELECT champ.code, champ.valeur, champ.format_valide AS "formatValide" FROM document_champs champ
-       JOIN document_analyses analyse ON analyse.id = champ.analyse_id WHERE champ.id = $1 AND analyse.document_id = $2`, [fieldId, documentId])).rows[0] ?? null;
+       JOIN document_analyses lecture ON lecture.id = champ.analyse_id WHERE champ.id = $1 AND lecture.document_id = $2`, [fieldId, documentId])).rows[0] ?? null;
   }
 
   async review(documentId: string, fieldId: string, userId: string, review: Review): Promise<void> {

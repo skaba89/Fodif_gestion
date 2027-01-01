@@ -51,7 +51,7 @@ function readDate(raw: string): string | null {
 
 /** An exact decimal string. Another currency, or "in thousands", is not guessed: a person reads it. */
 function readAmount(raw: string): string | null {
-  const match = /^(\(|-)?(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d{1,18})(?:,(\d{1,2}))?\s*(\))?\s*(?:GNF|FG)\b/i.exec(raw);
+  const match = /^(\(|-)?(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d{1,18})(?:,(\d{1,2}))?\s*(?:(\))\s*)?(?:GNF|FG)\b/i.exec(raw);
   if (!match || (match[1] === '(') !== Boolean(match[4])) return null;
   const digits = match[2].replace(/\D/g, '').replace(/^0+(?=\d)/, '');
   return digits.length > 18 ? null : `${match[1] ? '-' : ''}${digits}.${(match[3] ?? '').padEnd(2, '0')}`;
