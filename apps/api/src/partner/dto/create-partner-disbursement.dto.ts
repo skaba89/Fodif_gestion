@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsNumber, IsString, MaxLength, Min, MinLength } from 'class-validator';
+import { IsDateString, IsNumber, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { MAX_AMOUNT } from '../../money';
 
 /**
  * A partner bank self-reports a payment it already made on FODIP's behalf - unlike Direction's
@@ -10,6 +11,7 @@ export class CreatePartnerDisbursementDto {
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
+  @Max(MAX_AMOUNT)
   montant!: number;
 
   @IsDateString()

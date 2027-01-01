@@ -1,8 +1,6 @@
 'use strict';
 
-function roundMoney(value) {
-  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
-}
+const { compareMoney, addMoney, divideRounded, fromCents, toCents, toScaled } = require('./money');
 
 function parseIsoDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('A valid ISO date is required');
@@ -22,39 +20,41 @@ function addMonths(date, months) {
 }
 
 function buildAmortizationSchedule(amount, annualRate, durationMonths, startDate) {
-  const principal = Number(amount);
+  const principal = toCents(amount);
   const rate = Number(annualRate ?? 0);
   const duration = Number(durationMonths);
   const start = parseIsoDate(startDate);
-  if (!(principal > 0)) throw new Error('Financing amount must be positive');
+  if (principal <= 0n) throw new Error('Financing amount must be positive');
   if (!Number.isFinite(rate) || rate < 0 || rate > 100) throw new Error('Interest rate must be between 0 and 100');
   if (!Number.isInteger(duration) || duration < 1 || duration > 120) throw new Error('Duration must be between 1 and 120 months');
 
-  const regularCapital = roundMoney(principal / duration);
+  // taux_interet est un NUMERIC(8,4) : entier exact de dix-millièmes de pour cent.
+  const scaledRate = toScaled(annualRate ?? 0, 4);
+  const monthlyDivisor = 10_000n * 100n * 12n;
+  const regularCapital = divideRounded(principal, BigInt(duration));
   let outstanding = principal;
   return Array.from({ length: duration }, (_, index) => {
-    const capitalDue = index === duration - 1 ? roundMoney(outstanding) : Math.min(regularCapital, roundMoney(outstanding));
-    const interestDue = roundMoney(outstanding * (rate / 100 / 12));
-    outstanding = roundMoney(outstanding - capitalDue);
+    const capitalDue = index === duration - 1 || outstanding < regularCapital ? outstanding : regularCapital;
+    const interestDue = divideRounded(outstanding * scaledRate, monthlyDivisor);
+    outstanding -= capitalDue;
     return {
       installmentNumber: index + 1,
       dueDate: addMonths(start, index + 1),
-      capitalDue,
-      interestDue,
-      totalDue: roundMoney(capitalDue + interestDue),
+      capitalDue: fromCents(capitalDue),
+      interestDue: fromCents(interestDue),
+      totalDue: fromCents(capitalDue + interestDue),
     };
   });
 }
 
 function validateAvailableAmount(amount, committed, ceiling, label) {
-  const requested = Number(amount);
-  const used = Number(committed ?? 0);
-  const maximum = Number(ceiling);
-  if (!(requested > 0)) return `${label} amount must be positive`;
-  if (!Number.isFinite(used) || !Number.isFinite(maximum) || used + requested > maximum + 0.001) {
-    return `${label} amount exceeds the available balance`;
+  if (!(Number(amount) > 0)) return `${label} amount must be positive`;
+  try {
+    if (compareMoney(addMoney(committed ?? 0, amount), ceiling) <= 0) return null;
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
   }
-  return null;
+  return `${label} amount exceeds the available balance`;
 }
 
 function validateImpact(input) {
@@ -73,4 +73,4 @@ function validateImpact(input) {
   return null;
 }
 
-module.exports = { buildAmortizationSchedule, roundMoney, validateAvailableAmount, validateImpact };
+module.exports = { buildAmortizationSchedule, validateAvailableAmount, validateImpact };
