@@ -74,13 +74,13 @@ describe('BankReconciliationsService', () => {
 
   it('reports both amounts when reconciliation detects a discrepancy', async () => {
     const repository = { matchEntry: jest.fn().mockResolvedValue({
-      outcome: 'AMOUNT_MISMATCH', statementAmount: 300000, operationAmount: 250000,
+      outcome: 'AMOUNT_MISMATCH', statementAmount: '300000.00', operationAmount: '250000.00',
     }) };
     const service = new BankReconciliationsService(repository as never, idempotency as never);
 
     await expect(service.matchEntry(direction, 'movement-1', {
       operationType: 'DECAISSEMENT', operationId: '00000000-0000-4000-8000-000000000002',
-    })).rejects.toThrow('relevé 300000 GNF, opération 250000 GNF');
+    })).rejects.toThrow('relevé 300000.00 GNF, opération 250000.00 GNF');
   });
 
   it('returns a confirmed status after a valid match', async () => {

@@ -281,6 +281,19 @@ describe('Financings lifecycle (real PostgreSQL)', () => {
       const secondInstallment = afterSecond.installments.find((item) => item.id === installment.id) as { statut?: string };
       expect(secondInstallment?.statut).toBe('PAYEE');
     });
+
+    it('settles to the cent: two payments whose floating point sum falls short still mark the installment PAYEE', async () => {
+      const dossier = await seedEligibleDossier(integrationDb.pool, { montantApprouve: 413_524.19, tauxInteret: 0, dureeMois: 1 });
+      const financing = await service.createFromApplication(user, dossier.dossierId, { dateSignature: '2026-09-02', dateDebut: '2026-10-01' });
+      const echeanceId = financing.installments[0].id;
+      expect(142_350.27 + 271_173.92).toBeLessThan(413_524.19); // 413524.18999999994
+
+      await service.createRepayment(user, financing.id, { echeanceId, montant: 142_350.27, datePaiement: '2026-11-01' });
+      await expect(service.createRepayment(user, financing.id, { echeanceId, montant: 271_173.93, datePaiement: '2026-11-02' }))
+        .rejects.toBeInstanceOf(BadRequestException);
+      const settled = await service.createRepayment(user, financing.id, { echeanceId, montant: 271_173.92, datePaiement: '2026-11-02' });
+      expect(settled.installments[0]).toMatchObject({ montantPaye: 413_524.19, resteAPayer: 0, statut: 'PAYEE' });
+    });
   });
 
   // Axe E5 (docs/14-ROADMAP-SAAS-PREMIUM.md, intégrité financière) - distinct from the "concurrent
@@ -389,7 +402,7 @@ describe('Financings lifecycle (real PostgreSQL)', () => {
       const application = await repository.findEligibleApplication(dossier.dossierId);
       expect(application).not.toBeNull();
 
-      const brokenSchedule = [{ installmentNumber: 1, dueDate: 'not-a-date', capitalDue: 100, interestDue: 0, totalDue: 100 }];
+      const brokenSchedule = [{ installmentNumber: 1, dueDate: 'not-a-date', capitalDue: '100', interestDue: '0', totalDue: '100' }];
       await expect(
         repository.createFromApplication(application!, user.sub, '2026-09-02', '2026-10-01', brokenSchedule),
       ).rejects.toThrow();

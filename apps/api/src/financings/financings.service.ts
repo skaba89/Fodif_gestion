@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { AuthenticatedUser } from '../auth/auth-user.interface';
 import { IdempotencyService } from '../common/idempotency.service';
 import { buildAmortizationSchedule, validateAvailableAmount, validateImpact } from '../finance-policy';
+import { addMoney } from '../money';
 import { CreateFinancingDto } from './dto/create-financing.dto';
 import { CreateRepaymentDto } from './dto/create-repayment.dto';
 import { ExecuteDisbursementDto } from './dto/execute-disbursement.dto';
@@ -25,6 +26,12 @@ export interface FinancingDetail {
   impact: unknown[];
   audit: unknown[];
   [key: string]: unknown;
+}
+
+interface ExactAmounts {
+  montantAccorde: string;
+  disbursements: Array<{ statut: string; montant: string }>;
+  installments: Array<{ id: string; montantPaye: string; montantTotalDu: string }>;
 }
 
 function normalize<T>(value: T): T {
@@ -55,16 +62,21 @@ export class FinancingsService {
   }
 
   async get(id: string): Promise<FinancingDetail> {
+    return normalize(await this.getExact(id)) as unknown as FinancingDetail;
+  }
+
+  /** Montants NUMERIC tels que renvoyés par PostgreSQL, pour les contrôles de plafond. */
+  private async getExact(id: string): Promise<ExactAmounts> {
     const financing = await this.financings.findById(id);
     if (!financing) throw new NotFoundException('Financing not found');
-    return normalize(financing) as unknown as FinancingDetail;
+    return financing as unknown as ExactAmounts;
   }
 
   async createFromApplication(user: AuthenticatedUser, applicationId: string, dto: CreateFinancingDto) {
     const application = await this.financings.findEligibleApplication(applicationId);
     if (!application) throw new ConflictException('Application is not approved or already has a financing');
     const schedule = buildAmortizationSchedule(
-      Number(application.montantApprouve), Number(application.tauxInteret ?? 0), application.dureeMois, dto.dateDebut,
+      application.montantApprouve, application.tauxInteret ?? 0, application.dureeMois, dto.dateDebut,
     );
     try {
       const id = await this.financings.createFromApplication(application, user.sub, dto.dateSignature, dto.dateDebut, schedule);
@@ -77,10 +89,10 @@ export class FinancingsService {
 
   async planDisbursement(user: AuthenticatedUser, id: string, dto: PlanDisbursementDto, idempotencyKey?: string) {
     return this.idempotency.run('financings.plan_disbursement', idempotencyKey, user.sub, { id, dto }, async () => {
-      const financing = await this.get(id);
-      const committed = financing.disbursements
+      const financing = await this.getExact(id);
+      const committed = addMoney(...financing.disbursements
         .filter((item) => item.statut !== 'ANNULE')
-        .reduce((sum, item) => sum + item.montant, 0);
+        .map((item) => item.montant));
       const error = validateAvailableAmount(dto.montant, committed, financing.montantAccorde, 'Disbursement');
       if (error) throw new BadRequestException(error);
       const inserted = await this.financings.planDisbursement(id, user.sub, dto);
@@ -111,7 +123,7 @@ export class FinancingsService {
 
   async createRepayment(user: AuthenticatedUser, id: string, dto: CreateRepaymentDto, idempotencyKey?: string) {
     return this.idempotency.run('financings.create_repayment', idempotencyKey, user.sub, { id, dto }, async () => {
-      const financing = await this.get(id);
+      const financing = await this.getExact(id);
       const installment = financing.installments.find((item) => item.id === dto.echeanceId);
       if (!installment) throw new NotFoundException('Installment not found for this financing');
       const error = validateAvailableAmount(dto.montant, installment.montantPaye, installment.montantTotalDu, 'Repayment');

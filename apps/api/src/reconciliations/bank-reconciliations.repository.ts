@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PoolClient, QueryResultRow } from 'pg';
 import { DatabaseService } from '../database/database.service';
+import { compareMoney } from '../money';
 import { CreateBankStatementEntryDto } from './dto/create-bank-statement-entry.dto';
 import { ListBankReconciliationsDto } from './dto/list-bank-reconciliations.dto';
 import { MatchBankStatementEntryDto } from './dto/match-bank-statement-entry.dto';
@@ -28,7 +29,7 @@ export type MatchOutcome =
   | { outcome: 'OPERATION_NOT_EXECUTED' }
   | { outcome: 'BANK_MISMATCH' }
   | { outcome: 'DIRECTION_MISMATCH' }
-  | { outcome: 'AMOUNT_MISMATCH'; statementAmount: number; operationAmount: number };
+  | { outcome: 'AMOUNT_MISMATCH'; statementAmount: string; operationAmount: string };
 
 @Injectable()
 export class BankReconciliationsRepository {
@@ -190,11 +191,11 @@ export class BankReconciliationsRepository {
       if (!operationRow.banqueId || operationRow.banqueId !== statementRow.banqueId) return { outcome: 'BANK_MISMATCH' };
       const expectedDirection = dto.operationType === 'DECAISSEMENT' ? 'DEBIT' : 'CREDIT';
       if (statementRow.sens !== expectedDirection) return { outcome: 'DIRECTION_MISMATCH' };
-      if (Number(statementRow.montant) !== Number(operationRow.montant)) {
+      if (compareMoney(statementRow.montant, operationRow.montant) !== 0) {
         return {
           outcome: 'AMOUNT_MISMATCH',
-          statementAmount: Number(statementRow.montant),
-          operationAmount: Number(operationRow.montant),
+          statementAmount: statementRow.montant,
+          operationAmount: operationRow.montant,
         };
       }
 
@@ -208,7 +209,7 @@ export class BankReconciliationsRepository {
       );
       await this.audit(client, userId, 'RECONCILE_BANK_ENTRY', 'RAPPROCHEMENT_BANCAIRE', inserted.rows[0].id, {
         mouvementBancaireId: entryId, operationType: dto.operationType, operationId: dto.operationId,
-        montant: Number(statementRow.montant), banqueId: statementRow.banqueId,
+        montant: statementRow.montant, banqueId: statementRow.banqueId,
       });
       return { outcome: 'OK', id: inserted.rows[0].id };
     });

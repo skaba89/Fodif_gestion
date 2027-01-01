@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { MAX_AMOUNT } from '../../money';
 
 export class CommitteeDecisionDto {
   @IsString()
@@ -10,6 +11,7 @@ export class CommitteeDecisionDto {
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
+  @Max(MAX_AMOUNT)
   montantApprouve?: number;
 
   @IsOptional()

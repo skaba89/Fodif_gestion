@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PoolClient, QueryResultRow } from 'pg';
+import { addMoney, compareMoney } from '../money';
 import { DatabaseService } from '../database/database.service';
 import { CreatePartnerDisbursementDto } from './dto/create-partner-disbursement.dto';
 import { ListPartnerFinancingsDto } from './dto/list-partner-financings.dto';
@@ -183,7 +184,7 @@ export class PartnerRepository {
           COALESCE(MAX(numero_decaissement), 0) + 1 AS "nextNumber"
          FROM decaissements WHERE financement_id = $1`, [financingId],
       );
-      if (Number(totals.rows[0].committed) + dto.montant > Number(locked.rows[0].montantAccorde) + 0.001) return null;
+      if (compareMoney(addMoney(totals.rows[0].committed, dto.montant), locked.rows[0].montantAccorde) > 0) return null;
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO decaissements (
           financement_id, numero_decaissement, montant, date_prevue, date_effective, reference_bancaire, statut, created_by
@@ -216,7 +217,8 @@ export class PartnerRepository {
          FROM remboursements WHERE echeance_id = $1`, [dto.echeanceId],
       );
       const row: PaymentContextRow = { ...locked.rows[0], montantPaye: paid.rows[0].montantPaye };
-      if (Number(row.montantPaye) + dto.montant > Number(row.montantTotalDu) + 0.001) return null;
+      const paidAfter = addMoney(row.montantPaye, dto.montant);
+      if (compareMoney(paidAfter, row.montantTotalDu) > 0) return null;
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO remboursements (
           financement_id, echeance_id, montant_paye, date_paiement, reference_paiement, moyen_paiement, created_by
@@ -224,9 +226,8 @@ export class PartnerRepository {
         [financingId, dto.echeanceId, dto.montant, dto.datePaiement,
           dto.referencePaiement?.trim() || null, dto.moyenPaiement ?? 'AUTRE', userId],
       );
-      const paidAfter = Number(row.montantPaye) + dto.montant;
       await client.query(
-        `UPDATE echeances SET statut = CASE WHEN $2 >= montant_total_du THEN 'PAYEE' ELSE 'PARTIELLEMENT_PAYEE' END
+        `UPDATE echeances SET statut = CASE WHEN $2::numeric >= montant_total_du THEN 'PAYEE' ELSE 'PARTIELLEMENT_PAYEE' END
          WHERE id = $1`,
         [dto.echeanceId, paidAfter],
       );

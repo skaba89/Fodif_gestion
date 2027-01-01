@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { AuthenticatedUser } from '../auth/auth-user.interface';
 import { IdempotencyService } from '../common/idempotency.service';
 import { validateAvailableAmount } from '../finance-policy';
+import { addMoney } from '../money';
 import { CreateRepaymentDto } from '../financings/dto/create-repayment.dto';
 import { CreatePartnerDisbursementDto } from './dto/create-partner-disbursement.dto';
 import { ListPartnerFinancingsDto } from './dto/list-partner-financings.dto';
@@ -18,6 +19,12 @@ export interface PartnerFinancingDetail {
   disbursements: Array<{ statut: string; montant: number }>;
   installments: Array<{ id: string; montantPaye: number; montantTotalDu: number }>;
   [key: string]: unknown;
+}
+
+interface ExactAmounts {
+  montantAccorde: string;
+  disbursements: Array<{ statut: string; montant: string }>;
+  installments: Array<{ id: string; montantPaye: string; montantTotalDu: string }>;
 }
 
 function normalize<T>(value: T): T {
@@ -53,18 +60,23 @@ export class PartnerService {
   }
 
   async get(user: AuthenticatedUser, id: string): Promise<PartnerFinancingDetail> {
+    return normalize(await this.getExact(user, id)) as unknown as PartnerFinancingDetail;
+  }
+
+  /** Montants NUMERIC tels que renvoyés par PostgreSQL, pour les contrôles de plafond. */
+  private async getExact(user: AuthenticatedUser, id: string): Promise<ExactAmounts> {
     const financing = await this.partner.findById(this.partnerId(user), id);
     if (!financing) throw new NotFoundException('Financing not found');
-    return normalize(financing) as unknown as PartnerFinancingDetail;
+    return financing as unknown as ExactAmounts;
   }
 
   async createDisbursement(user: AuthenticatedUser, id: string, dto: CreatePartnerDisbursementDto, idempotencyKey?: string) {
     const partnerId = this.partnerId(user);
     return this.idempotency.run('partner.create_disbursement', idempotencyKey, user.sub, { id, dto }, async () => {
-      const financing = await this.get(user, id);
-      const committed = financing.disbursements
+      const financing = await this.getExact(user, id);
+      const committed = addMoney(...financing.disbursements
         .filter((item) => item.statut !== 'ANNULE')
-        .reduce((sum, item) => sum + item.montant, 0);
+        .map((item) => item.montant));
       const error = validateAvailableAmount(dto.montant, committed, financing.montantAccorde, 'Disbursement');
       if (error) throw new BadRequestException(error);
       const inserted = await this.partner.createDisbursement(partnerId, id, user.sub, dto);
@@ -76,7 +88,7 @@ export class PartnerService {
   async createRepayment(user: AuthenticatedUser, id: string, dto: CreateRepaymentDto, idempotencyKey?: string) {
     const partnerId = this.partnerId(user);
     return this.idempotency.run('partner.create_repayment', idempotencyKey, user.sub, { id, dto }, async () => {
-      const financing = await this.get(user, id);
+      const financing = await this.getExact(user, id);
       const installment = financing.installments.find((item) => item.id === dto.echeanceId);
       if (!installment) throw new NotFoundException('Installment not found for this financing');
       const error = validateAvailableAmount(dto.montant, installment.montantPaye, installment.montantTotalDu, 'Repayment');
