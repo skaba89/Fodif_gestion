@@ -2,7 +2,7 @@
 
 Plateforme institutionnelle nationale de gestion, de financement, de suivi et de pilotage des PME accompagnées par le FODIP en Guinée.
 
-> **Statut : plateforme en qualification, propriété de DSIG Consulting.** Nom et logo du FODIP ne sont pas approuvés (DEC-008). Le socle métier est démontrable sur données fictives ; l'ouverture en production reste soumise aux portes d'homologation, de sécurité, d'exploitation et de gouvernance décrites dans `docs/26-CADRE-INSTITUTIONNEL.md`.
+> **Statut : plateforme institutionnelle en qualification.** Propriété de DSIG Consulting : ce n'est pas un portail officiel. Nom et logo du FODIP ne sont pas approuvés (DEC-008). Le socle métier est démontrable sur données fictives ; l'ouverture en production reste soumise aux portes d'homologation, de sécurité, d'exploitation et de gouvernance décrites dans `docs/26-CADRE-INSTITUTIONNEL.md`.
 
 ## Vision
 
