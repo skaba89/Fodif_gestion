@@ -1,5 +1,8 @@
 /** Document reading against real PostgreSQL and real object storage, with synthetic PDFs. */
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { AgentApplicationsRepository } from '../../src/agent-applications/agent-applications.repository';
+import { AgentApplicationsService } from '../../src/agent-applications/agent-applications.service';
+import { AuthenticatedUser } from '../../src/auth/auth-user.interface';
 import { ClamAvService } from '../../src/documents/clamav.service';
 import { DocumentAnalysisRepository } from '../../src/documents/document-analysis.repository';
 import { DocumentAnalysisService } from '../../src/documents/document-analysis.service';
@@ -20,6 +23,7 @@ describe('Document analysis (real PostgreSQL + real S3)', () => {
   let documents: DocumentsService;
   let analyses: DocumentAnalysisService;
   let agent: string;
+  let user: AuthenticatedUser;
   let dossier: { entrepriseId: string; dossierId: string };
   const scan = jest.fn();
 
@@ -27,7 +31,8 @@ describe('Document analysis (real PostgreSQL + real S3)', () => {
     [integrationDb, integrationStorage] = await Promise.all([startIntegrationDatabase(), startIntegrationStorage()]);
     repository = new DocumentAnalysisRepository(integrationDb.db);
     documents = new DocumentsService(new DocumentsRepository(integrationDb.db), integrationStorage.storage, new ClamAvService({ get: () => undefined } as never));
-    analyses = new DocumentAnalysisService(repository, integrationStorage.storage, { scan } as unknown as ClamAvService);
+    analyses = new DocumentAnalysisService(repository, integrationStorage.storage, { scan } as unknown as ClamAvService,
+      new AgentApplicationsService(new AgentApplicationsRepository(integrationDb.db)));
   }, 180_000);
 
   afterAll(async () => { await Promise.all([integrationDb.stop(), integrationStorage.stop()]); });
@@ -36,17 +41,19 @@ describe('Document analysis (real PostgreSQL + real S3)', () => {
     await Promise.all([integrationDb.reset(), integrationStorage.reset()]);
     scan.mockReset().mockResolvedValue({ scanned: true, infected: false });
     agent = (await seedUser(integrationDb.pool)).id;
-    dossier = await seedEditableDossier(integrationDb.pool);
+    user = { sub: agent, email: 'agent@fodip.test', roles: ['AGENT_FODIP'], permissions: [] };
+    dossier = await seedEditableDossier(integrationDb.pool, { statut: 'COMPLEMENT_REQUIS' });
+    await integrationDb.pool.query('UPDATE dossiers_financement SET agent_responsable_id = $2 WHERE id = $1', [dossier.dossierId, agent]);
     await integrationDb.pool.query(`UPDATE entreprises SET nif = '123456789' WHERE id = $1`, [dossier.entrepriseId]);
   });
 
   async function upload(buffer: Buffer, type = 'NIF', mimetype = 'application/pdf') {
-    const user = { sub: agent, email: 'pme@fodip.test', roles: ['PME'], permissions: [], entrepriseId: dossier.entrepriseId };
+    const pme = { sub: agent, email: 'pme@fodip.test', roles: ['PME'], permissions: [], entrepriseId: dossier.entrepriseId };
     const file = { buffer, size: buffer.length, mimetype, originalname: 'piece' } as Express.Multer.File;
-    return (await documents.uploadOwn(user, dossier.dossierId, type, file))!.id as string;
+    return (await documents.uploadOwn(pme, dossier.dossierId, type, file))!.id as string;
   }
   async function analyse(documentId: string): Promise<Analysis> {
-    await analyses.request(agent, documentId);
+    await analyses.request(user, documentId);
     await analyses.drain();
     return (await repository.latest(documentId))!.analyse as Analysis;
   }
@@ -59,12 +66,12 @@ describe('Document analysis (real PostgreSQL + real S3)', () => {
     const rccm = analysis.champs.find((field) => field.code === 'RCCM')!;
     expect(nif).toMatchObject({ valeur: '123456780', coherence: 'DIFFERENT', revues: [] });
 
-    await expect(analyses.review(agent, id, rccm.id, { decision: 'CONFIRME' })).rejects.toBeInstanceOf(BadRequestException);
-    await expect(analyses.review(agent, id, nif.id, { decision: 'CORRIGE', valeur: '12', motif: 'Faute' })).rejects.toBeInstanceOf(BadRequestException);
-    await expect(analyses.review(agent, id, nif.id, { decision: 'REJETE' })).rejects.toBeInstanceOf(BadRequestException);
-    await expect(analyses.review(agent, await upload(syntheticPdf([['x']]), 'AUTRE'), nif.id, { decision: 'CONFIRME' })).rejects.toBeInstanceOf(NotFoundException);
-    await analyses.review(agent, id, nif.id, { decision: 'CONFIRME' });
-    const reviewed = (await analyses.review(agent, id, nif.id, { decision: 'CORRIGE', valeur: '123 456 789', motif: 'Erreur de lecture' })).analyse as Analysis;
+    await expect(analyses.review(user, id, rccm.id, { decision: 'CONFIRME' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(analyses.review(user, id, nif.id, { decision: 'CORRIGE', valeur: '12', motif: 'Faute' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(analyses.review(user, id, nif.id, { decision: 'REJETE' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(analyses.review(user, await upload(syntheticPdf([['x']]), 'AUTRE'), nif.id, { decision: 'CONFIRME' })).rejects.toBeInstanceOf(NotFoundException);
+    await analyses.review(user, id, nif.id, { decision: 'CONFIRME' });
+    const reviewed = (await analyses.review(user, id, nif.id, { decision: 'CORRIGE', valeur: '123 456 789', motif: 'Erreur de lecture' })).analyse as Analysis;
     expect(reviewed.champs.find((field) => field.code === 'NIF')).toMatchObject({
       valeur: '123456780', revues: [{ decision: 'CORRIGE', valeur: '123456789' }, { decision: 'CONFIRME', valeur: '123456780' }],
     });
@@ -108,7 +115,16 @@ describe('Document analysis (real PostgreSQL + real S3)', () => {
   it('refuses a replaced or unknown document', async () => {
     const old = await upload(syntheticPdf([['NIF : 1']]));
     await upload(syntheticPdf([['NIF : 2']]));
-    await expect(analyses.request(agent, old)).rejects.toBeInstanceOf(ConflictException);
-    await expect(analyses.get('00000000-0000-4000-8000-000000000000')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(analyses.request(user, old)).rejects.toBeInstanceOf(ConflictException);
+    await expect(analyses.get(user, '00000000-0000-4000-8000-000000000000')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('keeps another agent out of a document of an assigned application', async () => {
+    const id = await upload(syntheticPdf([['NIF : 123 456 789']]));
+    const nif = (await analyse(id)).champs.find((field) => field.code === 'NIF')!;
+    const other = { ...user, sub: (await seedUser(integrationDb.pool)).id };
+    await expect(analyses.get(other, id)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(analyses.request(other, id)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(analyses.review(other, id, nif.id, { decision: 'CONFIRME' })).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

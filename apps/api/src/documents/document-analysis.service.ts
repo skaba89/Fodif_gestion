@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { AgentApplicationsService } from '../agent-applications/agent-applications.service';
+import { AuthenticatedUser } from '../auth/auth-user.interface';
 import { ClamAvService } from './clamav.service';
 import { AnalysisJob, AnalysisOutcome, DocumentAnalysisRepository } from './document-analysis.repository';
 import { normalizeFieldValue, readFields } from './document-fields';
@@ -17,10 +19,12 @@ export class DocumentAnalysisService {
     private readonly analyses: DocumentAnalysisRepository,
     private readonly storage: DocumentStorageService,
     private readonly clamav: ClamAvService,
+    private readonly applications: AgentApplicationsService,
   ) {}
 
-  async request(userId: string, documentId: string) {
-    const outcome = await this.analyses.request(documentId, userId);
+  async request(user: AuthenticatedUser, documentId: string) {
+    await this.assertInWorkload(user, documentId);
+    const outcome = await this.analyses.request(documentId, user.sub);
     if (outcome === 'NOT_FOUND') throw new NotFoundException('Document introuvable');
     if (outcome === 'SUPERSEDED') throw new ConflictException('Ce document a été remplacé par une version plus récente');
     void this.drain();
@@ -28,12 +32,14 @@ export class DocumentAnalysisService {
   }
 
   /** Reading also restarts the queue: a job left by a stopped instance is taken over. */
-  async get(documentId: string) {
+  async get(user: AuthenticatedUser, documentId: string) {
+    await this.assertInWorkload(user, documentId);
     void this.drain();
     return this.latest(documentId);
   }
 
-  async review(userId: string, documentId: string, fieldId: string, dto: ReviewFieldDto) {
+  async review(user: AuthenticatedUser, documentId: string, fieldId: string, dto: ReviewFieldDto) {
+    await this.assertInWorkload(user, documentId);
     const field = await this.analyses.field(documentId, fieldId);
     if (!field) throw new NotFoundException('Champ introuvable');
     const motif = dto.motif?.trim() || null;
@@ -42,7 +48,7 @@ export class DocumentAnalysisService {
     const valeur = dto.decision === 'REJETE' ? null
       : dto.decision === 'CONFIRME' ? field.valeur : normalizeFieldValue(field.code, dto.valeur ?? '');
     if (dto.decision === 'CORRIGE' && !valeur) throw new BadRequestException('La valeur corrigée n’a pas le format attendu');
-    await this.analyses.review(documentId, fieldId, userId, { decision: dto.decision, valeur, motif });
+    await this.analyses.review(documentId, fieldId, user.sub, { decision: dto.decision, valeur, motif });
     return this.latest(documentId);
   }
 
@@ -52,6 +58,13 @@ export class DocumentAnalysisService {
       .catch((error: unknown) => this.logger.error(`document_analysis queue stopped: ${error instanceof Error ? error.name : 'unknown'}`))
       .finally(() => { this.draining = null; });
     return this.draining;
+  }
+
+  /** Same boundary as the application itself: an agent reads only the files of their own workload. */
+  private async assertInWorkload(user: AuthenticatedUser, documentId: string) {
+    const dossierId = await this.analyses.applicationOf(documentId);
+    if (!dossierId) throw new NotFoundException('Document introuvable');
+    await this.applications.get(user, dossierId);
   }
 
   private async latest(documentId: string) {

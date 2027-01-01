@@ -114,15 +114,15 @@ export class DocumentsController {
   @Get(':documentId/analysis')
   @RequireRoles('AGENT_FODIP')
   @RequirePermissions('document.read')
-  analysis(@Param('documentId', new ParseUUIDPipe()) documentId: string) {
-    return this.analyses.get(documentId);
+  analysis(@Req() request: AuthenticatedRequest, @Param('documentId', new ParseUUIDPipe()) documentId: string) {
+    return this.analyses.get(request.user, documentId);
   }
 
   @Post(':documentId/analysis')
   @RequireRoles('AGENT_FODIP')
   @RequirePermissions('document.verify')
   requestAnalysis(@Req() request: AuthenticatedRequest, @Param('documentId', new ParseUUIDPipe()) documentId: string) {
-    return this.analyses.request(request.user.sub, documentId);
+    return this.analyses.request(request.user, documentId);
   }
 
   @Post(':documentId/analysis/fields/:fieldId')
@@ -134,6 +134,6 @@ export class DocumentsController {
     @Param('fieldId', new ParseUUIDPipe()) fieldId: string,
     @Body() dto: ReviewFieldDto,
   ) {
-    return this.analyses.review(request.user.sub, documentId, fieldId, dto);
+    return this.analyses.review(request.user, documentId, fieldId, dto);
   }
 }
