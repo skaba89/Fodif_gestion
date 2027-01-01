@@ -127,7 +127,7 @@ jobs:
 
       # No `services:` block needed: apps/api/test/integration/support/database.ts and
       # support/storage.ts each start their own disposable container per spec file via
-      # Testcontainers (postgres:16.10-alpine and minio/minio respectively - the same images
+      # Testcontainers (postgres:16.10-alpine and Chainguard MinIO respectively - the same images
       # docker-compose.yml's `postgres`/`minio` services pin) - ubuntu-latest runners already have
       # a working Docker daemon. Verified locally against a real Postgres and a real S3-compatible
       # server before this was wired into CI (see docs/20-TESTS-ENTREPRISE.md, axe E2): this
@@ -299,6 +299,7 @@ jobs:
         run: docker compose config --quiet
 
       - name: Build images
+        id: build-images
         run: docker compose build
 
       # Fails the job on a CRITICAL/HIGH finding in either image (OS packages + language deps
@@ -368,19 +369,28 @@ jobs:
             sbom-*.cyclonedx.json.sigstore.json
           retention-days: 90
 
+      # A Trivy finding must fail this job, not hide whether the platform itself works: a base-image
+      # CVE with no Debian fix used to skip every smoke/E2E step below. The scan steps are not
+      # continue-on-error, so the job (and the evidence manifest) still ends red.
       - name: Start Docker platform
+        id: start-platform
+        if: ${{ !cancelled() && steps.build-images.outcome == 'success' }}
         run: docker compose up --detach
 
       - name: Docker smoke test
+        if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
         run: bash scripts/docker-smoke.sh
 
       - name: Backup and restore smoke test (axe C6)
+        if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
         run: bash scripts/test-backup-restore.sh
 
       - name: Install Playwright browsers
+        if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
         run: pnpm --filter @fodip/web exec playwright install --with-deps chromium firefox webkit
 
       - name: Web e2e tests (Chromium/Firefox/WebKit desktop matrix)
+        if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
         run: pnpm --filter @fodip/web test:e2e
         env:
           PLAYWRIGHT_BASE_URL: http://localhost:3000

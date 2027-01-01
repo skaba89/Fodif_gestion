@@ -244,7 +244,7 @@ test.describe('Scénario de démonstration Direction générale', () => {
       await expect(page).toHaveURL(/\/direction\/tableau-de-bord$/);
       await page.goto(financingUrl);
       await expect(page.getByRole('heading', { name: /^FIN-/ })).toBeVisible();
-      const disbursementRowAsChecker = page.locator('tbody tr', { hasText: 'PREVU' }).first();
+      const disbursementRowAsChecker = page.locator('tbody tr', { hasText: 'Prévu' }).first();
       await disbursementRowAsChecker.getByLabel('Référence').fill('DEMO-DG-DEC-001');
       await disbursementRowAsChecker.getByRole('button', { name: 'Confirmer aujourd’hui' }).click();
       await expect(page.getByText('Décaissement confirmé et intégré au cockpit.')).toBeVisible();

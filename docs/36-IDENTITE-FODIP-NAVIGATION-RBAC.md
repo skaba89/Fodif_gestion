@@ -91,7 +91,7 @@ Le shell partagé :
 
 - conserve le menu du portail courant ;
 - maintient l'entrée parent active sur les sous-pages, par exemple `/agent/dossiers/:id` sous `Dossiers` ;
-- propose `Mon espace`, `Assistance`, `Mon profil`, `Déconnexion` ;
+- propose `Assistance`, `Mon profil`, `Déconnexion` dans le menu du compte, l'accueil du portail restant la première entrée de navigation ;
 - ne montre ni email ni rôle dans le chrome global ;
 - redirige une session valide ouverte sur le mauvais portail vers son espace canonique ;
 - redirige une session expirée vers l'écran de connexion du même portail.
