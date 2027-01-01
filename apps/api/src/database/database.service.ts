@@ -1,9 +1,10 @@
-import { Injectable, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
+  private readonly logger = new Logger(DatabaseService.name);
   private readonly pool: Pool | null;
 
   constructor(config: ConfigService) {
@@ -20,7 +21,13 @@ export class DatabaseService implements OnModuleDestroy {
           ssl: useSsl ? { rejectUnauthorized: true } : undefined,
         })
       : null;
+    // Without a listener, Node treats a cut connection as an uncaught exception and stops the API.
+    // 'connect' covers the connections in use by a transaction, which the pool no longer watches.
+    this.pool?.on('error', this.connectionLost);
+    this.pool?.on('connect', (client) => client.on('error', this.connectionLost));
   }
+
+  private readonly connectionLost = (error: Error) => this.logger.warn(`PostgreSQL connection lost: ${error.message}`);
 
   async query<T extends QueryResultRow = QueryResultRow>(text: string, values: unknown[] = []): Promise<QueryResult<T>> {
     if (!this.pool) {
