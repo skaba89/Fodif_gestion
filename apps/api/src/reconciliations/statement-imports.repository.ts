@@ -82,12 +82,13 @@ export class StatementImportsRepository {
     await this.db.transaction(async (client) => {
       const importer = await this.lockPending(client, id);
       if (importer === userId) throw new ConflictException('Le contrôle doit être réalisé par un second acteur Direction.');
+      // Same insertion order for every file: two overlapping statements then wait instead of deadlocking.
       const inserted = await client.query(
         `INSERT INTO mouvements_bancaires (
           partenaire_bancaire_id, reference_externe, date_operation, date_valeur, sens, montant, libelle, lot_import, created_by
         ) SELECT releve.partenaire_bancaire_id, ligne.reference, ligne."dateOperation", ligne."dateValeur", ligne.sens,
           ligne.montant, ligne.libelle, releve.id::TEXT, releve.importe_par
-        ${LINES} AND mouvement.id IS NULL
+        ${LINES} AND mouvement.id IS NULL ORDER BY ligne.reference
         ON CONFLICT (partenaire_bancaire_id, reference_externe) DO NOTHING`,
         [id],
       );

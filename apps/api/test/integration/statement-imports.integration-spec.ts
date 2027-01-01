@@ -96,6 +96,37 @@ describe('Bank statement imports (real PostgreSQL)', () => {
     expect((await movements()).length).toBeLessThanOrEqual(1);
   });
 
+  it('integrates once when two other accounts control the same import together', async () => {
+    const other = { user: { sub: (await seedUser(integrationDb.pool)).id } } as Actor;
+    const { id } = await upload([FIRST, SECOND]);
+    const controls = await Promise.allSettled([imports.integrate(checker, id), imports.integrate(other, id)]);
+    expect(controls.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect((controls.find((result) => result.status === 'rejected') as PromiseRejectedResult).reason).toBeInstanceOf(ConflictException);
+    expect(await movements()).toHaveLength(2);
+    const audit = await integrationDb.pool.query(`SELECT 1 FROM audit_logs WHERE action = 'INTEGRATE_BANK_STATEMENT'`);
+    expect(audit.rows).toHaveLength(1);
+  });
+
+  it('integrates two overlapping files at the same time, in any row order, without a duplicate or a deadlock', async () => {
+    const rows = Array.from({ length: 400 }, (_, index) => `R-${1000 + index};2026-12-01;;DEBIT;${index + 1};`);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await integrationDb.pool.query('TRUNCATE mouvements_bancaires, imports_releves_bancaires CASCADE');
+      const [first, second] = [await upload(rows), await upload([...rows].reverse())];
+      const done = await Promise.all([imports.integrate(checker, first.id), imports.integrate(checker, second.id)]) as unknown as { nbIntegrees: number }[];
+      expect(done[0].nbIntegrees + done[1].nbIntegrees).toBe(400);
+      expect(await movements()).toHaveLength(400);
+    }
+  });
+
+  it('creates no second movement when the same statement comes back with a BOM and Windows line endings', async () => {
+    const contenu = [STATEMENT_HEADER, FIRST, SECOND].join('\n');
+    await imports.integrate(checker, (await upload([FIRST, SECOND])).id);
+    const again = await imports.create(maker, { banqueId: bankId, nomFichier: 'copie.csv', contenu: `\uFEFF${contenu.replace(/\n/g, '\r\n')}\r\n` });
+    expect(again.lignes.map((line: { controle: string }) => line.controle)).toEqual(['DEJA_PRESENT', 'DEJA_PRESENT']);
+    await expect(imports.integrate(checker, again.id)).resolves.toMatchObject({ nbIntegrees: 0 });
+    expect(await movements()).toHaveLength(2);
+  });
+
   it('refuses invalid files, unknown banks and any later change, even in SQL', async () => {
     await expect(upload(['R-1;2026-12-01;;DEBIT;-1;'])).rejects.toBeInstanceOf(BadRequestException);
     await expect(upload([FIRST], maker.user.sub)).rejects.toBeInstanceOf(NotFoundException);

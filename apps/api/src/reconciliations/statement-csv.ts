@@ -74,6 +74,8 @@ export function parseStatement(content: string, today = new Date().toISOString()
     if (!/^\d{1,14}(\.\d{1,2})?$/.test(montant) || compareMoney(montant, 0) <= 0 || compareMoney(montant, MAX_AMOUNT) > 0) {
       problems.push('montant invalide (positif, sans séparateur de milliers, 2 décimales au plus)');
     }
+    // Text only: a label such as "- Frais" stays valid, so any future CSV export must still neutralise its cells.
+    if (/^[=@]/.test(reference) || /^[=@]/.test(libelle)) problems.push('formule de tableur refusée dans la référence ou le libellé');
     if (libelle.length > 1000) problems.push('libellé trop long');
     if (problems.length) errors.push(`Ligne ${number} : ${problems.join(' ; ')}.`);
     else {
