@@ -27,7 +27,7 @@ Une communication ne doit jamais présenter l'état « qualification » comme «
 
 | Porte | Autorité de validation | Preuves attendues | État actuel |
 |---|---|---|---|
-| G1 — Gouvernance du code | DSI / responsable technique | PR obligatoire, branche protégée, CODEOWNERS, CI et CodeQL requis, journal des versions | **Partiel** — contrôles présents, protection GitHub à activer |
+| G1 — Gouvernance du code | DSI / responsable technique | PR obligatoire, branche protégée, CODEOWNERS, CI et CodeQL requis, journal des versions | **Partiel** — `main` protégée depuis le 2027-01-01 : PR et 9 contrôles obligatoires, sans exception ; revue humaine par un tiers non imposée |
 | G2 — Validation fonctionnelle | Direction FODIP / métiers | PV de recette des parcours PME, agent, comité, direction, banque et audit | **Partiel** — parcours automatisés, PV métier à signer |
 | G3 — Intégrité financière | Direction financière / contrôle interne | Règles de rapprochement, écarts, devises, frais, maker-checker et délégations validés | **Partiel** — rapprochement exact livré, cas complexes à arbitrer |
 | G4 — Sécurité et identité | RSSI / DSI | analyse de risques, pentest externe, SSO réel, MFA, KMS, gestion des vulnérabilités | **Partiel** — socle livré, KMS et pentest requis |
@@ -71,8 +71,8 @@ Règles non négociables :
 5. push direct, suppression et force-push interdits ;
 6. conversations de revue résolues avant fusion.
 
-Le dépôt fournit les contrôles et les propriétaires, mais l'activation de la protection relève des
-paramètres GitHub du propriétaire du dépôt. Tant qu'elle n'est pas activée, G1 reste partiel.
+La protection est active depuis le 2027-01-01 pour les points 1, 3, 5 et 6. Les points 2 et 4 ne sont pas imposés :
+le dépôt n'a qu'un seul mainteneur. G1 reste donc partiel jusqu'à la désignation d'un second relecteur.
 
 ## Dossier de preuve par version
 
@@ -105,6 +105,7 @@ de sa rétention GitHub et archivé avec les modèles de `docs/templates/` compl
 | DEC-005 | Règles comptables pour écarts, frais, multi-devises et agrégats | G3 |
 | DEC-006 | Périmètre organisationnel : FODIP seul ou multi-organisme | Modèle de données et exploitation |
 | DEC-007 | Périmètre, prestataire et critères du pentest | G4 |
+| DEC-008 à DEC-013 | Nom et logo, garanties, scoring, seuils de risque, textes d'accord, temps de réponse | Voir `docs/28` |
 
 Chaque décision doit recevoir un propriétaire, une échéance, une décision datée et un lien vers
 la preuve ou le procès-verbal correspondant.

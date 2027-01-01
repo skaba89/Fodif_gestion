@@ -161,7 +161,12 @@ L’ajout de `-v` supprime également les données PostgreSQL et MinIO locales.
 - `docs/25-RAPPROCHEMENT-BANCAIRE.md` — contrôle des relevés et rapprochement des opérations financières
 - `docs/26-CADRE-INSTITUTIONNEL.md` — qualification, homologation, responsabilités et critères de mise en production
 - `docs/27-NOTE-DIRECTEUR-HOMOLOGATION.md` — note de décision pour autoriser l'homologation pilote
-- `docs/28-REGISTRE-DECISIONS-HOMOLOGATION.md` — suivi auditable des arbitrages DEC-001 à DEC-007
+- `docs/28-REGISTRE-DECISIONS-HOMOLOGATION.md` — suivi auditable des arbitrages DEC-001 à DEC-013
+- `docs/44` à `docs/55` — modules FODIP Digital 360 : produits, garanties, risques, documents, trésorerie, indicateurs, visites, annuaire, formations, score
+- `docs/56-QUALIFICATION-FINAL99.md` — état de chaque chantier, preuves et avis GO / NO-GO
+- `docs/57-ALIGNEMENT-FODIP.md` — axes publics du FODIP, modules et décisions à obtenir
+- `docs/58-DEMONSTRATION-SYNTHETIQUE.md` — démonstration sur données fictives, Windows compris
+- `docs/59-SYNTHESE-SPONSOR.md` — bénéfices attendus, pilote de 90 jours et prérequis
 - `docs/29-CHAINE-RELEASE-OCI.md` — publication, attestation et signature des images de release
 - `docs/templates/` — modèles de décision, recette institutionnelle et comité Go/No-Go
 - `CONTRIBUTING.md` — gouvernance des changements et conditions de fusion
