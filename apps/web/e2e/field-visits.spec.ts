@@ -150,7 +150,7 @@ test('an agent reports a visit through a real outage and a conflict, then the Di
     await agent.getByRole('button', { name: 'Enregistrer le brouillon' }).click();
     await expect(visit.getByRole('button', { name: 'Modifier le brouillon' })).toBeVisible();
     await agent.goto('/agent/tableau-de-bord');
-    agent.once('dialog', (dialog) => { expect(dialog.message()).toContain('1 brouillon'); void dialog.accept(); });
+    agent.once('dialog', (dialog) => { expect(dialog.message()).toContain('brouillons de visite non envoyés'); void dialog.accept(); });
     await agent.getByRole('button', { name: 'Déconnexion' }).first().click();
     await expect(agent).toHaveURL(/\/connexion/);
     expect((await deviceContent(agent)).drafts).toBe(0);

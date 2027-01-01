@@ -8,7 +8,7 @@ import {
   LOGIN_HREF,
   resolvePortalFromPath,
 } from '../../lib/portal-access';
-import { purgeDraftsBeforeLeaving } from '../../lib/field-drafts';
+import { confirmLeavingDrafts, eraseDraftsOnLeaving } from '../../lib/field-drafts';
 import styles from './AccountMenu.module.css';
 
 const SESSION_CHECK_INTERVAL_MS = 60_000;
@@ -103,11 +103,11 @@ export function AccountMenu({ loginLabel = 'Connexion' }: { loginHref?: string; 
   }, [checkSession, loginHref, pathname, portal]);
 
   async function logout() {
-    if (!(await purgeDraftsBeforeLeaving())) return;
+    if (!confirmLeavingDrafts()) return;
     intentionalLogout.current = true;
     window.dispatchEvent(new Event(INTENTIONAL_LOGOUT_EVENT));
     setAuthenticated(false);
-    await fetch('/api/session/logout', { method: 'POST' });
+    await Promise.all([fetch('/api/session/logout', { method: 'POST' }), eraseDraftsOnLeaving()]);
     router.replace(loginHref);
     router.refresh();
   }

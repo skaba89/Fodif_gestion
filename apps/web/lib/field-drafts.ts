@@ -5,6 +5,8 @@
 const DATABASE = 'fodip-terrain';
 const STORE = 'brouillons';
 const SALT = 'salt';
+// Says only that drafts exist, so that logging out never waits for the database.
+const FLAG = 'fodip:brouillons';
 const LIFETIME_MS = 7 * 86_400_000;
 const ITERATIONS = 600_000;
 export const FIELD_PAGE = '/saisie-terrain';
@@ -34,6 +36,10 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
   }
 }
 
+function hasDrafts(): boolean {
+  try { return localStorage.getItem(FLAG) !== null; } catch { return false; }
+}
+
 async function stored(): Promise<Stored[]> {
   return (await run<Stored[]>('readonly', (store) => store.getAll())).filter((item) => item.id !== SALT);
 }
@@ -45,6 +51,7 @@ export async function listDrafts(owner?: string): Promise<DraftInfo[]> {
     if (item.expiresAt <= Date.now() || (owner && item.owner !== owner)) await removeDraft(item.id);
     else kept.push({ id: item.id, owner: item.owner, expiresAt: item.expiresAt });
   }
+  if (kept.length === 0) localStorage.removeItem(FLAG);
   return kept;
 }
 
@@ -66,6 +73,7 @@ export async function saveDraft(key: CryptoKey, owner: string, id: string, value
   const info = { id, owner, expiresAt: Date.now() + LIFETIME_MS };
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: label(info) }, key, new TextEncoder().encode(JSON.stringify(value)));
+  localStorage.setItem(FLAG, '1');
   await run('readwrite', (store) => store.put({ ...info, iv, data }));
 }
 
@@ -81,15 +89,19 @@ export async function removeDraft(id: string): Promise<void> {
 
 export async function purgeDrafts(): Promise<void> {
   await run('readwrite', (store) => store.clear());
+  localStorage.removeItem(FLAG);
 }
 
-/** Before leaving the account: false when the person prefers to send their drafts first. */
-export async function purgeDraftsBeforeLeaving(): Promise<boolean> {
-  if (typeof indexedDB === 'undefined') return true;
-  const count = await listDrafts().then((items) => items.length, () => 0);
-  if (count > 0 && !window.confirm(`${count} brouillon(s) de visite non envoyé(s) seront effacés de cet appareil. Continuer ?`)) return false;
-  await purgeDrafts().catch(() => undefined);
-  return true;
+/**
+ * Called in the click itself. Nothing here may be awaited before the logout request is sent: someone who
+ * closes the tab right after clicking must be logged out.
+ */
+export function confirmLeavingDrafts(): boolean {
+  return !hasDrafts() || window.confirm('Les brouillons de visite non envoyés seront effacés de cet appareil. Continuer ?');
+}
+
+export async function eraseDraftsOnLeaving(): Promise<void> {
+  if (hasDrafts()) await purgeDrafts().catch(() => undefined);
 }
 
 /** Keeps the empty page and its scripts, which hold no data. The old copy is replaced only by a complete one. */

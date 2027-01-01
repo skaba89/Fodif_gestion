@@ -1,6 +1,6 @@
 'use client';
 
-import { purgeDraftsBeforeLeaving } from '../../lib/field-drafts';
+import { confirmLeavingDrafts, eraseDraftsOnLeaving } from '../../lib/field-drafts';
 import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { resolveRoleHome } from '../../lib/portal-access';
@@ -119,11 +119,11 @@ function LoginFormInner({
   }
 
   async function switchAccount() {
-    if (!(await purgeDraftsBeforeLeaving())) return;
+    if (!confirmLeavingDrafts()) return;
     setLoading(true);
     setError('');
     try {
-      await fetch('/api/session/logout', { method: 'POST' });
+      await Promise.all([fetch('/api/session/logout', { method: 'POST' }), eraseDraftsOnLeaving()]);
       setExistingSessionHome(null);
       setEmail('');
       setPassword('');
