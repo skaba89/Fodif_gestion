@@ -28,5 +28,6 @@ test('refuses any amount it cannot represent exactly', () => {
     assert.throws(() => toCents(value), RangeError);
   }
   assert.equal(toCents('1.5000'), 150n);
+  assert.throws(() => toCents('1.5001'), RangeError);
   assert.equal(toCents(MAX_AMOUNT - 0.01), 999999999999999n);
 });

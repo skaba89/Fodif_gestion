@@ -15,9 +15,9 @@ function toScaled(value, scale) {
   if (typeof value === 'number' && !(Math.abs(value) <= MAX_AMOUNT)) throw new RangeError('Amount is out of the exact range');
   const match = DECIMAL.exec(typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : '');
   if (!match) throw new RangeError('A decimal amount is required');
-  const fraction = (match[3] ?? '').replace(/0+$/, '');
-  if (fraction.length > scale) throw new RangeError(`Amount has more than ${scale} decimal places`);
-  const scaled = BigInt(match[2] + fraction.padEnd(scale, '0'));
+  const fraction = match[3] ?? '';
+  if (/[^0]/.test(fraction.slice(scale))) throw new RangeError(`Amount has more than ${scale} decimal places`);
+  const scaled = BigInt(match[2] + fraction.slice(0, scale).padEnd(scale, '0'));
   return match[1] ? -scaled : scaled;
 }
 
