@@ -44,6 +44,7 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
   agent: [
     { source: '/agent', sample: '/agent', expected: '/agent/tableau-de-bord' },
     { source: '/agent/tableau-de-bord', sample: '/agent/tableau-de-bord' },
+    { source: '/agent/annuaire', sample: '/agent/annuaire' },
     { source: '/agent/dossiers', sample: '/agent/dossiers' },
     {
       source: '/agent/dossiers/[id]',
@@ -83,6 +84,7 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
       sample: '/direction/financements/80000000-0000-4000-8000-000000000001',
     },
     { source: '/direction/garanties', sample: '/direction/garanties' },
+    { source: '/direction/annuaire', sample: '/direction/annuaire' },
     { source: '/direction/visites', sample: '/direction/visites' },
     { source: '/direction/indicateurs', sample: '/direction/indicateurs' },
     { source: '/direction/programmes', sample: '/direction/programmes' },
@@ -96,6 +98,7 @@ const PORTAL_ROUTES: Record<PortalId, RouteCase[]> = {
     { source: '/entrepreneur/entreprise', sample: '/entrepreneur/entreprise' },
     { source: '/entrepreneur/programmes', sample: '/entrepreneur/programmes' },
     { source: '/entrepreneur/suivi', sample: '/entrepreneur/suivi' },
+    { source: '/entrepreneur/annuaire', sample: '/entrepreneur/annuaire' },
     { source: '/entrepreneur/tresorerie', sample: '/entrepreneur/tresorerie' },
     {
       source: '/entrepreneur/suivi/[id]/documents',
@@ -180,6 +183,9 @@ const API_READS: Record<string, string[]> = {
   '/api/pme/dossiers': ['PME'],
   '/api/pme/entreprise': ['PME'],
   '/api/pme/tresorerie': ['PME'],
+  '/api/pme/annuaire': ['PME'],
+  '/api/agent/annuaire': ['AGENT_FODIP'],
+  '/api/direction/annuaire': ['ANALYSTE', 'DIRECTION_FODIP'],
   '/api/agent/dossiers/60000000-0000-4000-8000-000000000008/tresorerie': ['AGENT_FODIP'],
   '/api/programme-proposals': ['AGENT_FODIP', 'ANALYSTE', 'DIRECTION_FODIP'],
 };
@@ -206,6 +212,9 @@ const API_WRITES: Record<string, string[]> = {
   '/api/direction/risques/thresholds': ['DIRECTION_FODIP'],
   '/api/direction/risques/snapshots': ['DIRECTION_FODIP'],
   '/api/pme/tresorerie/consent': ['PME'],
+  '/api/pme/annuaire/me/profile': ['PME'],
+  [`/api/pme/annuaire/needs/${ANY_ID}/interest`]: ['PME'],
+  [`/api/agent/annuaire/${ANY_ID}`]: ['AGENT_FODIP'],
   '/api/pme/tresorerie/months': ['PME'],
   [`/api/partenaire/financements/${ANY_ID}/decaissements`]: ['PARTENAIRE_BANCAIRE'],
 };

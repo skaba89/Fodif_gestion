@@ -31,6 +31,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { PartnerModule } from './partner/partner.module';
 import { ProgramsModule } from './programs/programs.module';
 import { CashFlowModule } from './cash-flow/cash-flow.module';
+import { DirectoryModule } from './directory/directory.module';
 import { FieldVisitsModule } from './field-visits/field-visits.module';
 import { RiskModule } from './risk/risk.module';
 import { ScoringModule } from './scoring/scoring.module';
@@ -77,6 +78,7 @@ import { UsersModule } from './users/users.module';
     ProgramsModule,
     CashFlowModule,
     FieldVisitsModule,
+    DirectoryModule,
     RiskModule,
     ScoringModule,
     UsersModule,

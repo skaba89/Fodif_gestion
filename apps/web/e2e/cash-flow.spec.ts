@@ -44,6 +44,37 @@ test('a company shares synthetic totals, the agent reads them, then the company 
     await agentPage.getByRole('button', { name: 'Afficher la trésorerie' }).click();
     await expect(agentPage.getByRole('row').filter({ hasText: 'Saisie par la PME' }).first()).toBeVisible();
     await expect(shared(agentPage)).toHaveCount(0);
+
+    // Same two sessions: nothing is published without an agreement and a human check.
+    const title = `Sachets alimentaires ${Date.now()}`;
+    await page.goto('/entrepreneur/annuaire');
+    await page.getByLabel('Titre').fill(title);
+    await page.getByLabel('Activité concernée').selectOption('APPROVISIONNEMENT');
+    await page.getByLabel('Adresse e-mail professionnelle de contact').fill('contact@pme-demo.example');
+    await page.getByLabel(/^Description/).fill('Fabrication fictive. Appelez le 620 00 00 00.');
+    await page.getByLabel(/J’accepte que ce texte/).check();
+    await page.getByRole('button', { name: 'Envoyer au contrôle' }).click();
+    await expect(page.getByText(/Retirez les numéros de téléphone/)).toBeVisible();
+    await page.getByLabel(/^Description/).fill('Fabrication fictive de sachets alimentaires.');
+    await page.getByRole('button', { name: 'Envoyer au contrôle' }).click();
+    const mine = page.getByTestId('directory-own').filter({ hasText: title });
+    await expect(mine).toContainText('En attente de contrôle');
+    const need = page.getByTestId('directory-result').filter({ hasText: 'Emballages pour fruits séchés' });
+    await need.getByRole('button', { name: 'Proposer mon entreprise' }).click();
+    await expect(page.getByText('Publiez d’abord la fiche de votre entreprise')).toBeVisible();
+
+    await agentPage.goto('/agent/annuaire');
+    await agentPage.getByTestId('directory-pending').filter({ hasText: title }).getByRole('button', { name: 'Publier' }).click();
+    await expect(agentPage.getByText('Publication mise en ligne.')).toBeVisible();
+
+    await need.getByRole('button', { name: 'Proposer mon entreprise' }).click();
+    const relation = page.getByTestId('directory-relation').filter({ hasText: 'Emballages pour fruits séchés' });
+    await expect(relation).toContainText('En attente de réponse');
+    await expect(page.getByText('achats@kindia-fruits.example')).toHaveCount(0);
+    await page.reload();
+    await mine.getByRole('button', { name: `Retirer : ${title}` }).click();
+    await expect(mine).toContainText('Retirée');
+    await expect(relation).toHaveCount(0);
   } finally {
     await agent.close();
   }
