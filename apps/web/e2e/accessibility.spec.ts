@@ -84,7 +84,7 @@ test.describe('Accessibility (WCAG 2.2 AA guardrails)', () => {
     await expect(page.getByTestId('profile-roles')).toContainText('Auditeur');
     await expectNoSeriousViolations(page);
 
-    await page.getByRole('button', { name: 'Retour à mon espace' }).click();
+    await page.getByRole('link', { name: 'Retour à mon espace' }).click();
     await expect(page).toHaveURL(/\/auditeur\/tableau-de-bord$/);
     await expectNoSeriousViolations(page);
 

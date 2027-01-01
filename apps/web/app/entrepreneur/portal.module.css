@@ -544,6 +544,12 @@
   transition: border-color var(--duration-fast) var(--ease), box-shadow var(--duration-fast) var(--ease);
 }
 
+/* iOS WebKit counts the full text of a long selected option as page overflow even though the
+   control itself fits (and ignores `overflow` on select): contain it to the control. */
+.field select {
+  contain: paint;
+}
+
 .field input:hover,
 .field select:hover,
 .field textarea:hover {

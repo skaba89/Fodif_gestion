@@ -181,7 +181,7 @@ button {
 }
 
 a {
-  color: var(--green);
+  color: var(--green-strong);
 }
 
 :focus-visible {

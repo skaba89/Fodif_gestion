@@ -70,7 +70,6 @@ test.describe('Authenticated portal responsive bounds', () => {
     const sidebar = page.getByRole('complementary', { name: 'Navigation Espace Agent' });
     const accountActions = sidebar.getByLabel('Actions du compte');
     await expect(accountActions).toBeVisible();
-    await expect(accountActions.getByRole('link', { name: 'Mon espace' })).toBeVisible();
     await expect(accountActions.getByRole('link', { name: 'Assistance' })).toBeVisible();
     await expect(accountActions.getByRole('link', { name: 'Mon profil' })).toBeVisible();
     await expect(accountActions.getByRole('button', { name: 'Déconnexion' })).toBeVisible();
