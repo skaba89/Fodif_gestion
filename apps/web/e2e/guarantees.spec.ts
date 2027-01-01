@@ -67,4 +67,21 @@ test('a bank claims a guarantee, then the Direction decides it and needs a secon
   await expect(page.getByText('L’engagement doit être décidé par un second acteur Direction')).toBeVisible();
   await proposal.getByRole('button', { name: /^Refuser/ }).click();
   await expect(proposal).toContainText('Refusée');
+
+  // Same session: the engaged guarantee is part of the portfolio exposure.
+  await page.goto('/direction/risques');
+  await expect(page.getByRole('heading', { name: /^Exposition brute : [1-9]/ })).toBeVisible();
+  await page.getByLabel('Seuil (%)').fill('0.01');
+  await page.getByLabel('Décision source').fill(source);
+  await page.getByRole('button', { name: 'Proposer le seuil' }).click();
+  await page.getByRole('button', { name: `Valider le seuil ${source}` }).click();
+  await expect(page.getByText('Le seuil doit être validé par un second acteur Direction')).toBeVisible();
+  await expect(page.getByTestId('risk-alert')).toHaveCount(0);
+  await page.getByRole('button', { name: `Refuser le seuil ${source}` }).click();
+  await expect(page.getByTestId('risk-threshold').filter({ hasText: source })).toHaveCount(0);
+  await page.getByLabel('Perte supposée (%)').fill('100');
+  await page.getByRole('button', { name: 'Calculer' }).click();
+  await expect(page.getByText('Scénario calculé.')).toBeVisible();
+  await page.getByRole('button', { name: 'Figer un instantané' }).click();
+  await expect(page.getByTestId('risk-snapshot').first()).toBeVisible();
 });

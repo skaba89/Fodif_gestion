@@ -29,6 +29,7 @@ import { HealthController } from './health/health.controller';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PartnerModule } from './partner/partner.module';
 import { ProgramsModule } from './programs/programs.module';
+import { RiskModule } from './risk/risk.module';
 import { ScoringModule } from './scoring/scoring.module';
 import { UsersModule } from './users/users.module';
 
@@ -70,6 +71,7 @@ import { UsersModule } from './users/users.module';
     NotificationsModule,
     PartnerModule,
     ProgramsModule,
+    RiskModule,
     ScoringModule,
     UsersModule,
   ],
