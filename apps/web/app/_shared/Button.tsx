@@ -69,8 +69,11 @@ export default function Button({
       onClick?.();
     }
 
+    // A page link is loaded in advance. An API address must not be: opening a file would download each of its
+    // documents, and write in the audit trail a download nobody asked for.
+    const Anchor = href.startsWith('/api/') ? 'a' : Link;
     return (
-      <Link
+      <Anchor
         href={href}
         className={classes}
         aria-label={ariaLabel}
@@ -80,7 +83,7 @@ export default function Button({
         onClick={handleLinkClick}
       >
         {content}
-      </Link>
+      </Anchor>
     );
   }
 

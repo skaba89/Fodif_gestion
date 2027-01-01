@@ -64,3 +64,21 @@ test('the demonstration banner never covers the top bar, and amounts keep their 
     expect(await definition.evaluate((element) => getComputedStyle(element.closest('[data-kpi-card]')!).overflow)).toBe('visible');
   }
 });
+
+test('opening a file does not download its documents: each download is recorded in the audit trail', async ({ page }) => {
+  await login(page, 'agent');
+  const downloads: string[] = [];
+  page.on('request', (request) => { if (request.url().includes('/download')) downloads.push(request.url()); });
+  await page.route('**/download', (route) => route.fulfill({ contentType: 'text/plain', body: 'synthetic' }));
+  await page.route('**/api/agent/dossiers/60000000-0000-4000-8000-000000000009', async (route) => {
+    const body = await (await route.fetch()).json();
+    const document = { id: '00000000-0000-4000-8000-000000000001', typeDocument: 'NIF', nomFichier: 'fictif.png', statut: 'A_VERIFIER', createdAt: new Date().toISOString() };
+    await route.fulfill({ json: { ...body, documents: [{ ...body.documents?.[0], ...document }] } });
+  });
+  await page.goto('/agent/dossiers/60000000-0000-4000-8000-000000000009');
+  const open = page.getByRole('link', { name: 'Ouvrir', exact: true });
+  await open.scrollIntoViewIfNeeded();
+  await page.waitForLoadState('networkidle');
+  expect(downloads).toEqual([]);
+  await expect(open).toHaveAttribute('href', /\/api\/agent\/documents\/.*\/download$/);
+});

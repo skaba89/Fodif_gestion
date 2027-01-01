@@ -9,6 +9,7 @@
 | « Tendance non disponible » sur des cartes qui n'en ont jamais | N'apparaît que si une tendance est demandée |
 | La période du cockpit ne disait pas à quelle date elle s'applique | Écrit sous chaque chiffre ; l'export CSV contient la période et la date de calcul |
 | Les écarts entre Cockpit et Indicateurs n'étaient écrits que dans `docs/51` | Expliqués dans le cockpit, avec un lien vers le détail |
+| Ouvrir un dossier côté Agent téléchargeait chaque pièce affichée et inscrivait dans l'audit un téléchargement que personne n'avait demandé | La pièce n'est téléchargée qu'au clic |
 | Le bandeau de démonstration couvrait la barre de recherche | Il a sa propre bande |
 | Les grands montants et leur unité étaient coupés vers 1 100 pixels de large | Ils rétrécissent avec la carte |
 
@@ -51,3 +52,6 @@ données varient. **NOT RUN** : téléphone réel, lecteur d'écran réel, rése
 ## Revenir en arrière
 
 Retirer `BRAND_MODE` rend l'identité d'origine. Le reste s'annule avec la PR : ni migration, ni changement d'API.
+
+Les traces `DOCUMENT_DOWNLOAD_AGENT` écrites avant ce correctif peuvent donc être de faux téléchargements. Elles ne sont pas
+effacées : le journal d'audit ne se modifie pas.
