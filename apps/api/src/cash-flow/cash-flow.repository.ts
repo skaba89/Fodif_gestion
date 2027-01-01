@@ -63,13 +63,15 @@ export class CashFlowRepository {
     });
   }
 
+  /** A replayed answer changes nothing, and an older one never replaces more recent figures. */
   private async upsert(client: PoolClient, companyId: string, userId: string, source: string, consentId: string | null, month: CashFlowMonth, arreteAt: string) {
     await client.query(
       `INSERT INTO tresorerie_mois (entreprise_id, mois, source, consentement_id, solde_debut, encaissements, decaissements, solde_fin, complet, arrete_at, saisi_par)
        VALUES ($1, TO_DATE($2, 'YYYY-MM'), $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (entreprise_id, mois, source) DO UPDATE SET consentement_id = EXCLUDED.consentement_id, solde_debut = EXCLUDED.solde_debut,
          encaissements = EXCLUDED.encaissements, decaissements = EXCLUDED.decaissements, solde_fin = EXCLUDED.solde_fin, complet = EXCLUDED.complet,
-         arrete_at = EXCLUDED.arrete_at, saisi_par = EXCLUDED.saisi_par, updated_at = NOW()`,
+         arrete_at = EXCLUDED.arrete_at, saisi_par = EXCLUDED.saisi_par, updated_at = NOW()
+       WHERE tresorerie_mois.source = 'MANUEL' OR EXCLUDED.arrete_at >= tresorerie_mois.arrete_at`,
       [companyId, month.mois, source, consentId, month.soldeDebut, month.encaissements, month.decaissements, month.soldeFin, month.complet, arreteAt, userId]);
   }
 

@@ -12,6 +12,8 @@ export interface CashFlowReport { arreteAt: string; mois: CashFlowMonth[] }
 
 const MONTH_KEYS = ['complet', 'decaissements', 'encaissements', 'mois', 'soldeDebut', 'soldeFin'];
 const REPORT_KEYS = ['arreteAt', 'devise', 'entreprise', 'mois', 'version'];
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const DAY_MS = 86_400_000;
 const AMOUNT = /^-?\d{1,15}(\.\d{1,2})?$/;
 
 const sameKeys = (value: object, keys: string[]) => Object.keys(value).sort().join() === keys.join();
@@ -42,11 +44,16 @@ export function checkMonth(value: unknown, now: Date): CashFlowMonth | null {
 export function parseReport(value: unknown, companyId: string, now: Date): CashFlowReport | null {
   if (!isRecord(value) || !sameKeys(value, REPORT_KEYS) || value.version !== CONTRACT_VERSION || value.devise !== 'GNF') return null;
   if (value.entreprise !== companyId || !Array.isArray(value.mois) || value.mois.length > MAX_MONTHS) return null;
-  const arreteAt = typeof value.arreteAt === 'string' ? new Date(value.arreteAt) : null;
+  // Any other date format would be read in the server's own way: 01/02/2027 has two meanings.
+  const arreteAt = typeof value.arreteAt === 'string' && INSTANT.test(value.arreteAt) ? new Date(value.arreteAt) : null;
   if (!arreteAt || Number.isNaN(arreteAt.getTime()) || arreteAt.getTime() > now.getTime() + 60_000) return null;
+  if (arreteAt.toISOString().slice(0, 10) !== String(value.arreteAt).slice(0, 10)) return null;
   const months = value.mois.map((month) => checkMonth(month, now));
   if (!months.every((month): month is CashFlowMonth => month !== null)) return null;
-  const sorted = [...months].sort((a, b) => a.mois.localeCompare(b.mois));
+  if (months.some((month) => month.mois > currentMonth(arreteAt))) return null;
+  // Figures closed before the last day of a month cannot cover it, whatever the source says.
+  const firstOpen = currentMonth(new Date(arreteAt.getTime() + DAY_MS));
+  const sorted = months.map((month) => ({ ...month, complet: month.complet && month.mois < firstOpen })).sort((a, b) => a.mois.localeCompare(b.mois));
   for (let index = 1; index < sorted.length; index += 1) {
     const [previous, next] = [sorted[index - 1], sorted[index]];
     if (previous.mois === next.mois) return null;
