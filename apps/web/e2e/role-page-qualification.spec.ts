@@ -158,6 +158,7 @@ const API_READS: Record<string, string[]> = {
   '/api/direction/financements/eligibles': ['DIRECTION_FODIP'],
   '/api/direction/programmes': ['DIRECTION_FODIP'],
   '/api/direction/rapprochements': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
+  '/api/direction/rapprochements/imports': ['ANALYSTE', 'AUDITEUR', 'DIRECTION_FODIP'],
   '/api/partenaire/financements': ['PARTENAIRE_BANCAIRE'],
   '/api/partenaire/operations': ['PARTENAIRE_BANCAIRE'],
   '/api/pme/dossiers': ['PME'],
@@ -173,6 +174,8 @@ const API_WRITES: Record<string, string[]> = {
   [`/api/direction/financements/${ANY_ID}/decaissements`]: ['DIRECTION_FODIP'],
   [`/api/direction/financements/${ANY_ID}/remboursements`]: ['DIRECTION_FODIP'],
   '/api/direction/rapprochements': ['DIRECTION_FODIP'],
+  '/api/direction/rapprochements/imports': ['DIRECTION_FODIP'],
+  [`/api/direction/rapprochements/imports/${ANY_ID}/integrate`]: ['DIRECTION_FODIP'],
   [`/api/partenaire/financements/${ANY_ID}/decaissements`]: ['PARTENAIRE_BANCAIRE'],
 };
 

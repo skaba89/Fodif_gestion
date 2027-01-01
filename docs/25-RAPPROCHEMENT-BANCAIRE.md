@@ -40,6 +40,8 @@ Les deux écritures acceptent `Idempotency-Key`. `ANALYSTE` et `AUDITEUR` dispos
 
 ## Limites explicites
 
+L'import d'un relevé au format FODIP est décrit dans `docs/46-IMPORT-RELEVES-BANCAIRES.md`.
+
 Ce premier lot ne prétend pas importer automatiquement les formats CSV propres à chaque banque,
 ni traiter un relevé multi-devises, les frais bancaires, ou un mouvement agrégé couvrant plusieurs
 opérations. Ces cas exigent une règle comptable validée avant d'autoriser un rapprochement avec
