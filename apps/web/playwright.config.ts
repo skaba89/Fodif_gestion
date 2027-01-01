@@ -69,7 +69,7 @@ const ROLE_PAGE_QUALIFICATION_SPEC = /role-page-qualification\.spec\.ts$/;
 // the same protected login budget without adding a distinct business path.
 const COMMITTEE_WORKSPACE_SPEC = /committee-workspace\.spec\.ts$/;
 // One login per account, and server-side journeys that do not vary by engine: Chromium only.
-const SERVER_JOURNEY_SPECS = /(bank-statement-import|guarantees)\.spec\.ts$/;
+const SERVER_JOURNEY_SPECS = /(bank-statement-import|document-analysis|guarantees)\.spec\.ts$/;
 const DESKTOP_SECONDARY_IGNORES = [SERVER_JOURNEY_SPECS, ...HEAVY_LOGIN_SPECS, ROLE_PAGE_QUALIFICATION_SPEC, COMMITTEE_WORKSPACE_SPEC];
 
 // responsive-overflow.spec.ts already iterates the complete 1366/1024/768/430/375px viewport

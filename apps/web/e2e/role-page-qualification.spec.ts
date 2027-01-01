@@ -177,6 +177,8 @@ const API_READS: Record<string, string[]> = {
 const API_WRITES: Record<string, string[]> = {
   '/api/administration/users': [],
   [`/api/agent/dossiers/${ANY_ID}/review`]: ['AGENT_FODIP'],
+  [`/api/agent/documents/${ANY_ID}/analysis`]: ['AGENT_FODIP'],
+  [`/api/agent/documents/${ANY_ID}/analysis/fields/${ANY_ID}`]: ['AGENT_FODIP'],
   [`/api/comite/dossiers/${ANY_ID}/decision`]: ['COMITE_FINANCEMENT'],
   [`/api/direction/financements/applications/${ANY_ID}`]: ['DIRECTION_FODIP'],
   [`/api/direction/financements/${ANY_ID}/decaissements`]: ['DIRECTION_FODIP'],
