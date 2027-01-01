@@ -290,7 +290,12 @@ de ce lot, comme pour toute vérification qui dépend de Docker dans ce bac à s
 
 **Mise à jour du 2026-12-31 (P01)** : 12 des 18 exceptions alors listées ont été retirées, Debian
 ayant publié leur correctif dans `bookworm-security`. Les 6 restantes n'en ont toujours pas. Leur
-acceptation a expiré le 2026-12-02 : **DÉCISION REQUISE** du responsable désigné pour la reconduire.
+acceptation avait expiré le 2026-12-02.
+
+**Décision du 2027-01-01** : le responsable du dépôt accepte 8 exceptions jusqu'au 2027-03-31 inclus :
+ces 6, plus `CVE-2026-91094` (dpkg) et `CVE-2026-146838` (glibc), sans correctif Debian 12. Chaque
+ligne porte `exp:2027-04-01` : Trivy cesse lui-même de les ignorer à cette date, et la CI redevient
+bloquante sans nouvelle décision.
 
 ## Mise à jour — SBOM signé (axe E7, `docs/14-ROADMAP-SAAS-PREMIUM.md`)
 
