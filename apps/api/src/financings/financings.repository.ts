@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { PoolClient, QueryResultRow } from 'pg';
 import { addMoney, compareMoney } from '../money';
 import { DatabaseService } from '../database/database.service';
@@ -81,7 +81,10 @@ export class FinancingsRepository {
          AND NOT EXISTS (SELECT 1 FROM programmes_fodip WHERE id = portfolio.programme_id AND type_produit = 'GARANTIE')
        ORDER BY portfolio.date_decision ASC`,
     );
-    return { items: result.rows, total: result.rowCount };
+    const banks = await this.db.query<{ id: string; raisonSociale: string }>(
+      'SELECT id, raison_sociale AS "raisonSociale" FROM partenaires_bancaires WHERE actif ORDER BY raison_sociale, id',
+    );
+    return { items: result.rows, total: result.rowCount, banques: banks.rows };
   }
 
   async findEligibleApplication(id: string) {
@@ -110,21 +113,25 @@ export class FinancingsRepository {
     dateSignature: string,
     dateDebut: string,
     schedule: Installment[],
+    banqueId?: string,
   ) {
     return this.db.transaction(async (client) => {
+      if (banqueId && !(await client.query('SELECT 1 FROM partenaires_bancaires WHERE id = $1 AND actif FOR SHARE', [banqueId])).rowCount) {
+        throw new BadRequestException('Cette banque est inconnue ou inactive');
+      }
       await client.query('SELECT id FROM dossiers_financement WHERE id = $1 FOR UPDATE', [application.dossierId]);
       await this.assertEnvelopeAvailable(client, application.dossierId, application.montantApprouve);
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO financements (
           numero_financement, dossier_id, entreprise_id, montant_accorde, taux_interet,
-          duree_mois, date_signature, date_debut, date_fin_prevue, statut, created_by
+          duree_mois, date_signature, date_debut, date_fin_prevue, statut, created_by, banque_partenaire_id
         ) VALUES (
           'FIN-' || EXTRACT(YEAR FROM $6::date)::int || '-' || LPAD(nextval('financement_numero_seq')::text, 6, '0'),
-          $1, $2, $3, $4, $5, $6, $7, $8, 'ACTIF', $9
+          $1, $2, $3, $4, $5, $6, $7, $8, 'ACTIF', $9, $10
         ) RETURNING id`,
         [application.dossierId, application.entrepriseId, application.montantApprouve,
           application.tauxInteret ?? 0, application.dureeMois, dateSignature, dateDebut,
-          schedule.at(-1)?.dueDate, userId],
+          schedule.at(-1)?.dueDate, userId, banqueId ?? null],
       );
       const financingId = inserted.rows[0].id;
       await client.query(
@@ -140,7 +147,7 @@ export class FinancingsRepository {
       );
       await this.audit(client, userId, 'CREATE_FINANCING', 'FINANCEMENT', financingId, null, {
         dossierId: application.dossierId, montantAccorde: application.montantApprouve,
-        dureeMois: application.dureeMois, echeances: schedule.length,
+        dureeMois: application.dureeMois, echeances: schedule.length, banqueId: banqueId ?? null,
       });
       return financingId;
     });

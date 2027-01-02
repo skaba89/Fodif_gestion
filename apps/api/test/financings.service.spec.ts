@@ -18,10 +18,10 @@ describe('FinancingsService', () => {
       findById: jest.fn().mockResolvedValue({ id: 'f1', montantAccorde: '1200000', disbursements: [], installments: [] }),
     };
     const service = new FinancingsService(repository as never, idempotency as never);
-    await service.createFromApplication(direction, 'd1', { dateSignature: '2026-09-02', dateDebut: '2026-10-01' });
+    await service.createFromApplication(direction, 'd1', { dateSignature: '2026-09-02', dateDebut: '2026-10-01', banqueId: 'b1' });
     expect(repository.createFromApplication).toHaveBeenCalledWith(
       expect.objectContaining({ dossierId: 'd1' }), 'direction-1', '2026-09-02', '2026-10-01',
-      expect.arrayContaining([expect.objectContaining({ installmentNumber: 1 })]),
+      expect.arrayContaining([expect.objectContaining({ installmentNumber: 1 })]), 'b1',
     );
   });
 

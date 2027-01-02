@@ -79,7 +79,7 @@ export class FinancingsService {
       application.montantApprouve, application.tauxInteret ?? 0, application.dureeMois, dto.dateDebut,
     );
     try {
-      const id = await this.financings.createFromApplication(application, user.sub, dto.dateSignature, dto.dateDebut, schedule);
+      const id = await this.financings.createFromApplication(application, user.sub, dto.dateSignature, dto.dateDebut, schedule, dto.banqueId);
       return this.get(id);
     } catch (error) {
       if (isDatabaseConflict(error)) throw new ConflictException('Application already has a financing');

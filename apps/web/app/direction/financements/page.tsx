@@ -15,6 +15,7 @@ type Financing = {
 };
 type Eligible = { id: string; numeroDossier: string; raisonSociale: string; programme: string; montantApprouve: number; dureeMois: number };
 type FinancingsResult = { items: Financing[]; total: number; page: number; limite: number };
+type Bank = { id: string; raisonSociale: string };
 type SessionContext = { permissions?: string[] };
 
 function today() { return new Date().toISOString().slice(0, 10); }
@@ -23,6 +24,8 @@ export default function FinancingsPage() {
   const [result, setResult] = useState<FinancingsResult>({ items: [], total: 0, page: 1, limite: 25 });
   const [eligible, setEligible] = useState<Eligible[]>([]);
   const [selected, setSelected] = useState('');
+  const [banks, setBanks] = useState<Bank[]>([]);
+  const [bankId, setBankId] = useState('');
   const [dateSignature, setDateSignature] = useState(today());
   const [dateDebut, setDateDebut] = useState(today());
   const [message, setMessage] = useState('');
@@ -51,6 +54,7 @@ export default function FinancingsPage() {
     const eligibleBody = await eligibleResponse.json();
     if (!eligibleResponse.ok) throw new Error(eligibleBody.message ?? 'Chargement des décisions impossible');
     setEligible(eligibleBody.items ?? []);
+    setBanks(eligibleBody.banques ?? []);
     setSelected((current) => current || eligibleBody.items?.[0]?.id || '');
   }, []);
 
@@ -61,7 +65,7 @@ export default function FinancingsPage() {
     setMessage('');
     const response = await fetch(`/api/direction/financements/applications/${selected}`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ dateSignature, dateDebut }),
+      body: JSON.stringify({ dateSignature, dateDebut, ...(bankId ? { banqueId: bankId } : {}) }),
     });
     const body = await response.json();
     if (!response.ok) {
@@ -118,6 +122,7 @@ export default function FinancingsPage() {
       {eligible.length ? <form onSubmit={create}>
         <div className={portal.formGrid}>
           <div className={`${portal.field} ${portal.fieldFull}`}><label htmlFor="application">Dossier approuvé</label><select id="application" required value={selected} onChange={(event) => setSelected(event.target.value)}>{eligible.map((item) => <option key={item.id} value={item.id}>{item.numeroDossier} · {item.raisonSociale} · {Number(item.montantApprouve).toLocaleString('fr-FR')} GNF · {item.dureeMois} mois</option>)}</select></div>
+          <div className={`${portal.field} ${portal.fieldFull}`}><label htmlFor="bank">Banque chargée des opérations</label><select id="bank" aria-describedby="bank-help" value={bankId} onChange={(event) => setBankId(event.target.value)}><option value="">Aucune banque désignée</option>{banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.raisonSociale}</option>)}</select><small id="bank-help">Sans banque désignée, les opérations de ce financement ne pourront pas être rapprochées d’un relevé bancaire.</small></div>
           <div className={portal.field}><label htmlFor="signature">Date de signature</label><input id="signature" type="date" required value={dateSignature} onChange={(event) => setDateSignature(event.target.value)} /></div>
           <div className={portal.field}><label htmlFor="debut">Début du financement</label><input id="debut" type="date" required value={dateDebut} onChange={(event) => setDateDebut(event.target.value)} /></div>
         </div><div className={portal.buttonRow}><Button type="submit" disabled={!selected}>Créer le financement et l’échéancier</Button></div>

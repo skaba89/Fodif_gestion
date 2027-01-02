@@ -227,10 +227,6 @@
   text-align: center;
 }
 
-.mapLoading {
-  animation: map-pulse 1.2s var(--ease) infinite alternate;
-}
-
 .mapUnavailable {
   align-content: center;
   gap: 6px;
@@ -291,11 +287,6 @@
   to { opacity: 1; transform: scale(1); transform-origin: center; }
 }
 
-@keyframes map-pulse {
-  from { opacity: 0.72; }
-  to { opacity: 1; }
-}
-
 @media (max-width: 620px) {
   .donutWrap {
     grid-template-columns: 1fr;
@@ -315,9 +306,5 @@
   .donutSegment,
   .mapRegion {
     transition: none;
-  }
-
-  .mapLoading {
-    animation: none;
   }
 }
