@@ -64,7 +64,9 @@ describe('Cash-flow sharing (real PostgreSQL)', () => {
     await expect(service.revoke(alpha)).rejects.toBeInstanceOf(ConflictException);
     const audit = await integrationDb.pool.query(`SELECT action, new_values FROM audit_logs WHERE entity_type = 'TRESORERIE' ORDER BY created_at, action`);
     expect(audit.rows.map((row) => row.action)).toEqual(['CASHFLOW_CONSENT_GIVEN', 'CASHFLOW_SHARED_READ', 'CASHFLOW_MANUAL_ENTRY', 'CASHFLOW_CONSENT_REVOKED']);
-    expect(JSON.stringify(audit.rows)).not.toContain('solde');
+    // Exact content, so that no figure can slip in under another name.
+    expect(audit.rows.map((row) => Object.keys(row.new_values).sort())).toEqual([['source', 'versionTexte'], ['mois'], ['mois'], ['moisSupprimes']]);
+    expect(audit.rows.slice(1).map((row) => Object.values(row.new_values))).toEqual([[6], ['2026-11'], [6]]);
   });
 
   it('writes nothing when the consent is withdrawn while the source is answering', async () => {
@@ -75,6 +77,39 @@ describe('Cash-flow sharing (real PostgreSQL)', () => {
     });
     await expect(service.synchronise(alpha)).rejects.toBeInstanceOf(ConflictException);
     expect((await service.own(alpha)).mois).toEqual([]);
+  });
+
+  it('does not use a new consent for an answer requested under the withdrawn one', async () => {
+    await service.consent(alpha);
+    monthlyReport.mockImplementationOnce(async (id: string, now: Date) => {
+      await service.revoke(alpha);
+      await service.consent(alpha);
+      return syntheticKoraConnector.monthlyReport(id, now);
+    });
+    await expect(service.synchronise(alpha)).rejects.toBeInstanceOf(ConflictException);
+    expect(await service.own(alpha)).toMatchObject({ mois: [], consentement: { derniereLectureAt: null } });
+  });
+
+  it('leaves no shared month behind, whichever of a reading and a withdrawal commits first', async () => {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await service.consent(alpha);
+      const [, withdrawal] = await Promise.allSettled([service.synchronise(alpha), service.revoke(alpha)]);
+      expect(withdrawal.status).toBe('fulfilled');
+      expect((await service.own(alpha)).mois).toEqual([]);
+    }
+  });
+
+  it('keeps one row per month when answers are replayed, and never goes back to an older answer', async () => {
+    await service.consent(alpha);
+    const now = new Date();
+    const recent = await syntheticKoraConnector.monthlyReport(alpha.entrepriseId!, now) as { mois: object[] };
+    const older = { ...recent, arreteAt: new Date(now.getTime() - 60_000).toISOString(), mois: [{ ...recent.mois[5], soldeDebut: '0', encaissements: '1', decaissements: '0', soldeFin: '1' }] };
+    monthlyReport.mockResolvedValue(recent);
+    await Promise.all([service.synchronise(alpha), service.synchronise(alpha)]);
+    const before = (await service.own(alpha)).mois;
+    expect(before).toHaveLength(6);
+    monthlyReport.mockResolvedValue(older);
+    expect((await service.synchronise(alpha)).mois).toEqual(before);
   });
 
   it('keeps the previous months when the source fails or answers for another company', async () => {

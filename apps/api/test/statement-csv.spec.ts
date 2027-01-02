@@ -34,6 +34,45 @@ describe('Bank statement CSV', () => {
     expect(errors('A-1;2026-12-01;;DEBIT;1;"ouvert')[0]).toContain('6 colonnes');
   });
 
+  it.each([
+    ['plain spaces', '1 500 000'], ['no-break spaces', '1\u00A0500\u00A0000'], ['narrow no-break spaces', '1\u202F500\u202F000'], ['apostrophes', "1'500'000"],
+    ['English separators', '1,500,000.00'], ['continental separators', '1.500.000,00'], ['a currency code', '1500000 EUR'], ['a currency sign', '€1500000'],
+    ['a plus sign', '+1500000'], ['a formula', '=1500000'], ['a quoted formula', '"=SUM(A1:A2)"'],
+  ])('refuses an amount with %s instead of guessing it', (_label, amount) => {
+    expect(errors(`A-1;2026-12-01;;DEBIT;${amount};`)[0]).toContain('montant invalide');
+  });
+
+  it.each([
+    ['a missing column', 'reference;date_operation;sens;montant;libelle'], ['a currency column', `${STATEMENT_HEADER};devise`],
+    ['another order', 'date_operation;reference;date_valeur;sens;montant;libelle'], ['commas', STATEMENT_HEADER.replace(/;/g, ',')], ['no header', 'A-1;2026-12-01;;DEBIT;1;'],
+  ])('refuses a file with %s', (_label, header) => {
+    expect(parseStatement(`${header}\nA-1;2026-12-01;;DEBIT;1;`)).toEqual({ ok: false, errors: [`La première ligne doit être : ${STATEMENT_HEADER}`] });
+  });
+
+  it('refuses a row with one more column, and a swapped one', () => {
+    expect(errors('A-1;2026-12-01;;DEBIT;1;;EUR')[0]).toContain('6 colonnes');
+    expect(errors('2026-12-01;A-1;;DEBIT;1;')[0]).toContain('date d’opération invalide');
+  });
+
+  // Same decoding as the browser: File.text() reads bytes as UTF-8.
+  it.each([['Latin-1', [0xe9]], ['Windows-1252', [0x80]], ['Windows-1252 quotes', [0x93, 0x94]]])('refuses a %s file instead of storing a damaged label', (_label, bytes) => {
+    const file = Buffer.concat([Buffer.from(`${STATEMENT_HEADER}\r\nA-1;2026-12-01;;DEBIT;1;D`), Buffer.from(bytes), Buffer.from('bit\r\n')]);
+    const result = parseStatement(new TextDecoder('utf-8').decode(file), '2027-01-01');
+    expect(result).toEqual({ ok: false, errors: ['Ligne 2 : caractères illisibles, enregistrez le fichier en UTF-8.'] });
+    expect(parseStatement(new TextDecoder('utf-8').decode(Buffer.from(`\uFEFF${STATEMENT_HEADER}\nA-1;2026-12-01;;DEBIT;1;é`, 'utf16le'))).ok).toBe(false);
+  });
+
+  it.each(['=HYPERLINK("http://x")', '@SUM(1)', '=1+1'])('refuses the spreadsheet formula %s in a reference or a label', (formula) => {
+    const quoted = `"${formula.replace(/"/g, '""')}"`;
+    expect(errors(`${quoted};2026-12-01;;DEBIT;1;`)[0]).toContain('formule de tableur');
+    expect(errors(`A-1;2026-12-01;;DEBIT;1;${quoted}`)[0]).toContain('formule de tableur');
+  });
+
+  it('keeps an ordinary label that starts with a sign', () => {
+    const result = parse('A-1;2026-12-01;;DEBIT;1;- Frais de dossier', 'A-2;2026-12-01;;DEBIT;1;+224 appel');
+    expect(result.ok && result.lines.map((line) => line.libelle)).toEqual(['- Frais de dossier', '+224 appel']);
+  });
+
   it('refuses the whole file for one bad line and names every line', () => {
     expect(errors('A-1;2026-12-01;;DEBIT;1;', 'A-1;2026-12-01;;DEBIT;1;', ';2026-12-01;;DEBIT;1;')).toEqual([
       'Ligne 3 : référence déjà présente à la ligne 2.', 'Ligne 4 : référence absente ou trop longue.',

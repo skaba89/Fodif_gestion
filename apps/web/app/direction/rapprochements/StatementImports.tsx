@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { clientApi } from '../../../lib/client-api';
 import Button from '../../_shared/Button';
 import { humanizeCode } from '../../_shared/displayLabels';
+import { exactAmount as amount } from '../../_shared/exactAmount';
 import portal from '../../entrepreneur/portal.module.css';
 
 type StatementImport = {
@@ -17,7 +18,6 @@ type StatementDetail = StatementImport & {
 const BASE = '/api/direction/rapprochements/imports';
 const TEMPLATE = 'reference;date_operation;date_valeur;sens;montant;libelle';
 const CONTROL: Record<string, string> = { NOUVEAU: 'Nouveau', DEJA_PRESENT: 'Déjà présent', DIFFERENT: 'Différent de l’existant' };
-const amount = (value: string) => Number(value).toLocaleString('fr-FR');
 const day = (value: string) => value.split('-').reverse().join('/');
 
 export default function StatementImports({ banks, onIntegrated }: { banks: { id: string; nom: string }[]; onIntegrated: () => void }) {

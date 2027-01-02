@@ -147,6 +147,25 @@ describe('Bank reconciliation (real PostgreSQL)', () => {
     expect(count.rows[0].total).toBe(0);
   });
 
+  it.each([['one cent', 300_000.01], ['a bank fee', 302_500], ['a grouped transfer', 600_000]])(
+    'leaves %s in the queue: no tolerance, fee or aggregate is validated (DEC-005)', async (_label, amount) => {
+      const disbursements = [await seedExecutedDisbursement(), await seedExecutedDisbursement()];
+      const statement = await createStatement('BANK-REF-GAP', { amount });
+      for (const operationId of disbursements) {
+        await expect(service.matchEntry(user, statement.id, { operationType: 'DECAISSEMENT', operationId })).rejects.toThrow('Écart de montant');
+      }
+      expect((await service.overview({ page: 1, limite: 25 })).summary).toMatchObject({ rapproches: 0, aRapprocher: 1 });
+    },
+  );
+
+  it('does not let two statement parts share one operation (DEC-005)', async () => {
+    const operationId = await seedExecutedDisbursement();
+    for (const reference of ['PART-1', 'PART-2']) {
+      const part = await createStatement(reference, { amount: 150_000 });
+      await expect(service.matchEntry(user, part.id, { operationType: 'DECAISSEMENT', operationId })).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+
   it('refuses to reconcile an operation belonging to another bank', async () => {
     const otherBank = await seedPartnerBank(integrationDb.pool);
     const disbursementId = await seedExecutedDisbursement(otherBank.id);
