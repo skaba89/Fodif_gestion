@@ -25,10 +25,8 @@ export class IndicatorsController {
   @Get()
   async overview(@Query() query: IndicatorQueryDto) {
     checkPeriod(query);
-    const [totals, ventilation, controles, filtres] = await Promise.all([
-      this.indicators.totals(query), this.indicators.breakdown(query), this.indicators.controls(), this.indicators.choices(),
-    ]);
-    return { calculeAt: new Date().toISOString(), ...buildIndicators(totals), ventilation, controles, filtres };
+    const [{ totals, breakdown, controls }, filtres] = await Promise.all([this.indicators.overview(query), this.indicators.choices()]);
+    return { calculeAt: new Date().toISOString(), ...buildIndicators(totals), ventilation: breakdown, controles: controls, filtres };
   }
 
   @Get('detail')

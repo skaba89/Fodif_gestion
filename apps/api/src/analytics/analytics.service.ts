@@ -159,7 +159,7 @@ export class AnalyticsService {
       alerts.push({
         id: 'echeances-retard', severite: 'critique', titre: 'Échéances de remboursement en retard',
         explication: `${raw.overdueInstallments.dossiers} financement(s) ont des échéances passées non intégralement remboursées.`,
-        dossiers: raw.overdueInstallments.dossiers, montant: raw.overdueInstallments.montant,
+        dossiers: raw.overdueInstallments.dossiers, montant: Number(raw.overdueInstallments.montant),
         action: 'Relancer les bénéficiaires et les banques partenaires concernées.',
         lien: '/direction/financements',
       });
@@ -168,7 +168,7 @@ export class AnalyticsService {
       alerts.push({
         id: 'decaissements-retard', severite: 'attention', titre: 'Décaissements planifiés non exécutés',
         explication: `${raw.overdueDisbursements.dossiers} décaissement(s) prévu(s) ont dépassé leur date prévue sans être exécutés.`,
-        dossiers: raw.overdueDisbursements.dossiers, montant: raw.overdueDisbursements.montant,
+        dossiers: raw.overdueDisbursements.dossiers, montant: Number(raw.overdueDisbursements.montant),
         action: 'Vérifier le circuit de décaissement avec la banque partenaire.',
         lien: '/direction/financements',
       });
@@ -177,7 +177,7 @@ export class AnalyticsService {
       alerts.push({
         id: 'dossiers-bloques', severite: 'attention', titre: 'Dossiers dépassant le délai d’instruction cible',
         explication: `${raw.blockedApplications.dossiers} dossier(s) en instruction depuis plus de ${raw.thresholds.slaInstructionJours} jours.`,
-        dossiers: raw.blockedApplications.dossiers, montant: raw.blockedApplications.montant,
+        dossiers: raw.blockedApplications.dossiers, montant: Number(raw.blockedApplications.montant),
         action: 'Prioriser leur traitement auprès des agents et du comité.',
         lien: '/direction/tableau-de-bord#pipeline',
       });

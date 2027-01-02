@@ -13,7 +13,7 @@ describe('Portfolio indicators (real PostgreSQL)', () => {
   let dossierId: string;
   const query = (values: Partial<IndicatorDetailQueryDto> = {}): IndicatorDetailQueryDto => ({ axe: 'BANQUE', indicateur: 'DECAISSE', page: 1, ...values });
   const totals = async (values: Partial<IndicatorDetailQueryDto> = {}) =>
-    Object.fromEntries(buildIndicators(await indicators.totals(query(values))).indicateurs.map((item) => [item.code, `${item.nombre}:${item.montant}`])) as Record<IndicatorCode, string>;
+    Object.fromEntries(buildIndicators((await indicators.overview(query(values))).totals).indicateurs.map((item) => [item.code, `${item.nombre}:${item.montant}`])) as Record<IndicatorCode, string>;
   const sql = (text: string, values: unknown[] = []) => integrationDb.pool.query(text, values);
 
   beforeAll(async () => {
@@ -59,8 +59,9 @@ describe('Portfolio indicators (real PostgreSQL)', () => {
   });
 
   it.each(['REGION', 'SECTEUR', 'PROGRAMME', 'BANQUE', 'PRODUIT'] as const)('breaks down by %s to the same totals', async (axe) => {
-    const rows = await indicators.breakdown(query({ axe }));
-    for (const total of await indicators.totals(query())) {
+    const { totals: sums, breakdown: rows } = await indicators.overview(query({ axe }));
+    expect(sums).toHaveLength(7);
+    for (const total of sums) {
       const cents = rows.filter((row) => row.indicateur === total.indicateur).reduce((sum, row) => sum + Math.round(Number(row.montant) * 100), 0);
       expect(cents).toBe(Math.round(Number(total.montant) * 100));
     }
@@ -76,9 +77,15 @@ describe('Portfolio indicators (real PostgreSQL)', () => {
     expect(audit.rows).toMatchObject([{ new_values: { indicateur: 'DECAISSE', lignes: 2 } }]);
   });
 
-  it('agrees with the transaction tables and reports an application without a submission date', async () => {
-    expect((await indicators.controls()).map((row) => [row.indicateur, row.concordant])).toEqual([['DECAISSE', true], ['DEMANDE', true], ['ECHU', true], ['REMBOURSE', true]]);
+  it('agrees with the transaction tables whatever the filter, and reports an application without a submission date', async () => {
+    const everything = [['DECAISSE', '900.30', true], ['DEMANDE', '1200.00', true], ['ECHU', '300.00', true], ['REMBOURSE', '135.00', true]];
+    const controls = async (values: Partial<IndicatorDetailQueryDto> = {}) => (await indicators.overview(query(values))).controls;
+    expect((await controls()).map((row) => [row.indicateur, row.indicateurMontant, row.concordant])).toEqual(everything);
+    // A period without any operation empties the totals, never the reconciliation.
+    const empty = await indicators.overview(query({ from: '2010-01-01', to: '2010-01-31' }));
+    expect(empty.totals.map((row) => row.indicateur)).toEqual(['EXPOSITION_PRET']);
+    expect(empty.controls.map((row) => [row.indicateur, row.indicateurMontant, row.concordant])).toEqual(everything);
     await sql('UPDATE dossiers_financement SET date_soumission = NULL WHERE id = $1', [dossierId]);
-    expect((await indicators.controls()).find((row) => row.indicateur === 'DEMANDE')).toMatchObject({ indicateurMontant: '0', sourceMontant: '1200.00', concordant: false });
+    expect((await controls()).find((row) => row.indicateur === 'DEMANDE')).toMatchObject({ indicateurMontant: '0', sourceMontant: '1200.00', concordant: false });
   });
 });

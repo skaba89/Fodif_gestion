@@ -5,7 +5,7 @@ import { EXPORT_LIMIT, IndicatorsRepository } from '../src/analytics/indicators.
 describe('IndicatorsController', () => {
   const row = { reference: 'FIN-1', date: '2026-04-01', montant: '300.20', raisonSociale: '=cmd|calc', region: null, secteur: 'A;B', programme: null, produit: null, banque: null };
   const repository = {
-    totals: jest.fn().mockResolvedValue([]), breakdown: jest.fn().mockResolvedValue([]), controls: jest.fn().mockResolvedValue([]), choices: jest.fn().mockResolvedValue({}),
+    overview: jest.fn().mockResolvedValue({ totals: [], breakdown: [], controls: [] }), choices: jest.fn().mockResolvedValue({}),
     count: jest.fn(), detail: jest.fn().mockResolvedValue([row]), exportFacts: jest.fn().mockResolvedValue([row]),
   };
   const controller = new IndicatorsController(repository as unknown as IndicatorsRepository);
@@ -15,7 +15,7 @@ describe('IndicatorsController', () => {
 
   it('refuses a reversed period before reading anything', async () => {
     await expect(controller.overview({ ...query, from: '2026-02-01', to: '2026-01-01' })).rejects.toBeInstanceOf(BadRequestException);
-    expect(repository.totals).not.toHaveBeenCalled();
+    expect(repository.overview).not.toHaveBeenCalled();
     expect((await controller.overview(query)).taux.every((rate) => rate.valeurPct === null)).toBe(true);
   });
 

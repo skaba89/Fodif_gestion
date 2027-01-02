@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { QueryResultRow } from 'pg';
 import { DatabaseService } from '../database/database.service';
+import { toCents } from '../money';
 import { IndicatorDetailQueryDto, IndicatorQueryDto } from './dto/indicator-query.dto';
 import { IndicatorCode, IndicatorTotal } from './indicator-contract';
 
@@ -11,6 +12,7 @@ export interface FactRow extends QueryResultRow {
   region: string | null; secteur: string | null; programme: string | null; produit: string | null; banque: string | null;
 }
 export interface BreakdownRow extends QueryResultRow { indicateur: IndicatorCode; id: string | null; nom: string | null; nombre: number; montant: string }
+interface SummaryRow extends BreakdownRow { ligne: 'TOTAL' | 'AXE' | 'SOURCE'; nombreGlobal: number | null; montantGlobal: string | null }
 export interface ControlRow extends QueryResultRow { indicateur: IndicatorCode; indicateurMontant: string; sourceMontant: string; concordant: boolean }
 
 // Undated facts (today's exposure) ignore the period, as their definition says.
@@ -32,16 +34,41 @@ const FACT_ORDER = 'ORDER BY date_fait DESC NULLS LAST, reference, objet_id';
 export class IndicatorsRepository {
   constructor(private readonly db: DatabaseService) {}
 
-  async totals(query: IndicatorQueryDto): Promise<IndicatorTotal[]> {
-    return (await this.db.query<IndicatorTotal & QueryResultRow>(
-      `SELECT indicateur, COUNT(*)::INT AS nombre, SUM(montant)::TEXT AS montant FROM analytics.vw_indicator_facts WHERE ${FILTER} GROUP BY indicateur`, values(query))).rows;
-  }
-
-  async breakdown(query: IndicatorQueryDto): Promise<BreakdownRow[]> {
+  /**
+   * Totals, breakdown and whole-portfolio sums from one read of the view: three reads cost three times the work.
+   * The unfiltered sums are compared with the transaction tables in the same statement: a filter never hides a lost or
+   * doubled row, and a payment recorded meanwhile never looks like a gap.
+   */
+  async overview(query: IndicatorQueryDto): Promise<{ totals: IndicatorTotal[]; breakdown: BreakdownRow[]; controls: ControlRow[] }> {
     const [id, name] = AXIS[query.axe];
-    return (await this.db.query<BreakdownRow>(
-      `SELECT indicateur, ${id}::TEXT AS id, MAX(${name}) AS nom, COUNT(*)::INT AS nombre, SUM(montant)::TEXT AS montant
-       FROM analytics.vw_indicator_facts WHERE ${FILTER} GROUP BY indicateur, ${id} ORDER BY indicateur, SUM(montant) DESC, nom NULLS LAST`, values(query))).rows;
+    const rows = (await this.db.query<SummaryRow>(
+      `SELECT * FROM (
+         SELECT CASE GROUPING(${id}) WHEN 1 THEN 'TOTAL' ELSE 'AXE' END AS ligne, indicateur, ${id}::TEXT AS id, MAX(${name}) FILTER (WHERE retenu) AS nom,
+           COUNT(*) FILTER (WHERE retenu)::INT AS nombre, (SUM(montant) FILTER (WHERE retenu))::TEXT AS montant,
+           COUNT(*)::INT AS "nombreGlobal", SUM(montant)::TEXT AS "montantGlobal"
+         FROM (SELECT indicateur, ${id}${name === id ? '' : `, ${name}`}, montant, (${FILTER}) AS retenu FROM analytics.vw_indicator_facts) fact
+         GROUP BY GROUPING SETS ((indicateur), (indicateur, ${id}))
+         UNION ALL
+         SELECT 'SOURCE', source.indicateur, NULL, NULL, source.nombre::INT, source.montant::TEXT, NULL, NULL FROM (
+           SELECT 'DEMANDE' AS indicateur, COALESCE(SUM(montant_demande), 0) AS montant, COUNT(*) AS nombre FROM dossiers_financement WHERE statut <> 'BROUILLON'
+           UNION ALL SELECT 'DECAISSE', COALESCE(SUM(montant), 0), COUNT(*) FROM decaissements WHERE statut = 'EFFECTUE'
+           UNION ALL SELECT 'REMBOURSE', COALESCE(SUM(montant_paye), 0), COUNT(*) FROM remboursements
+           UNION ALL SELECT 'ECHU', COALESCE(SUM(montant_total_du), 0), COUNT(*) FROM echeances WHERE date_echeance < CURRENT_DATE
+         ) source
+       ) resultat ORDER BY indicateur, montant::NUMERIC DESC, nom NULLS LAST`, values(query))).rows;
+    const kept = (line: SummaryRow['ligne']) => rows.filter((row) => row.ligne === line && row.nombre > 0);
+    return {
+      totals: kept('TOTAL').map(({ indicateur, nombre, montant }) => ({ indicateur, nombre, montant })),
+      breakdown: kept('AXE').map(({ indicateur, id: key, nom, nombre, montant }) => ({ indicateur, id: key, nom, nombre, montant })),
+      controls: rows.filter((row) => row.ligne === 'SOURCE').map((source) => {
+        const fact = rows.find((row) => row.ligne === 'TOTAL' && row.indicateur === source.indicateur);
+        const montant = fact?.montantGlobal ?? '0';
+        return {
+          indicateur: source.indicateur, indicateurMontant: montant, sourceMontant: source.montant,
+          concordant: toCents(montant) === toCents(source.montant) && (fact?.nombreGlobal ?? 0) === source.nombre,
+        };
+      }),
+    };
   }
 
   async detail(query: IndicatorDetailQueryDto): Promise<FactRow[]> {
@@ -64,20 +91,6 @@ export class IndicatorsRepository {
         [userId, JSON.stringify({ ...query, lignes: rows.length })]);
       return rows;
     });
-  }
-
-  /** Whole-portfolio totals recomputed from the transaction tables: a join that lost or doubled a row shows here. */
-  async controls(): Promise<ControlRow[]> {
-    return (await this.db.query<ControlRow>(
-      `SELECT source.indicateur, COALESCE(fact.montant, 0)::TEXT AS "indicateurMontant", source.montant::TEXT AS "sourceMontant",
-         COALESCE(fact.montant, 0) = source.montant AND COALESCE(fact.nombre, 0) = source.nombre AS concordant
-       FROM (
-         SELECT 'DEMANDE' AS indicateur, COALESCE(SUM(montant_demande), 0) AS montant, COUNT(*) AS nombre FROM dossiers_financement WHERE statut <> 'BROUILLON'
-         UNION ALL SELECT 'DECAISSE', COALESCE(SUM(montant), 0), COUNT(*) FROM decaissements WHERE statut = 'EFFECTUE'
-         UNION ALL SELECT 'REMBOURSE', COALESCE(SUM(montant_paye), 0), COUNT(*) FROM remboursements
-         UNION ALL SELECT 'ECHU', COALESCE(SUM(montant_total_du), 0), COUNT(*) FROM echeances WHERE date_echeance < CURRENT_DATE
-       ) source LEFT JOIN (SELECT indicateur, SUM(montant) AS montant, COUNT(*) AS nombre FROM analytics.vw_indicator_facts GROUP BY indicateur) fact USING (indicateur)
-       ORDER BY source.indicateur`)).rows;
   }
 
   async choices() {

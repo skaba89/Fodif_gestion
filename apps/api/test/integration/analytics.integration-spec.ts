@@ -66,6 +66,20 @@ describe('Analytics repository - executive cockpit (real PostgreSQL)', () => {
     });
   });
 
+  it('reads amounts beyond the exact range of a float without losing a unit, on connections without JIT', async () => {
+    const first = await seedEligibleDossier(integrationDb.pool, { montantApprouve: 1 });
+    const second = await seedEligibleDossier(integrationDb.pool, { montantApprouve: 1 });
+    await integrationDb.pool.query(`UPDATE dossiers_financement SET montant_demande = 9007199254740993.01, updated_at = NOW() - INTERVAL '1 day' WHERE id = $1`, [first.dossierId]);
+    await integrationDb.pool.query(`UPDATE dossiers_financement SET montant_demande = 0.01, updated_at = NOW() WHERE id = $1`, [second.dossierId]);
+
+    const dashboard = await repository.dashboard({});
+
+    expect(dashboard.kpis.montantDemande).toBe('9007199254740993.02');
+    expect(dashboard.recentApplications.map((item) => [item.id, item.montantDemande])).toEqual([[second.dossierId, '0.01'], [first.dossierId, '9007199254740993.01']]);
+    expect(dashboard.recentApplications[0].updatedAt).toBeInstanceOf(Date);
+    expect((await integrationDb.db.query<{ jit: string }>('SHOW jit')).rows[0].jit).toBe('off');
+  });
+
   describe('alerts()', () => {
     it('finds a real overdue installment: a past échéance with less remboursé than due', async () => {
       const { financementId } = await seedActiveFinancement({ montantApprouve: 500_000 });
