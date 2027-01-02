@@ -41,6 +41,16 @@ describe('Document field reading', () => {
     }
   });
 
+  it('offers no amount when the document counts in thousands or millions, wherever it says so', () => {
+    const amounts = ['Total du bilan : 845 200 GNF', 'Résultat net : 12 400 GNF'];
+    for (const pages of [['Montants en milliers de GNF', amounts.join('\n')], [`Bilan (millions)\n${amounts.join('\n')}`], [amounts.join('\n').replace('bilan', 'bilan (en milliers)')]]) {
+      const fields = readFields('ETATS_FINANCIERS', [...pages, 'NIF : 123 456 789'], COMPANY);
+      for (const field of fields.filter((item) => ['TOTAL_BILAN', 'RESULTAT_NET'].includes(item.code))) expect(field).toMatchObject({ formatValide: false, confiance: 'FAIBLE' });
+      expect(fields.find((field) => field.code === 'NIF')).toMatchObject({ valeur: '123456789', formatValide: true });
+    }
+    expect(read('ETATS_FINANCIERS', ['Des milliers de clients', amounts[0]]).TOTAL_BILAN).toMatchObject({ valeur: '845200.00', confiance: 'ELEVEE' });
+  });
+
   it('refuses an impossible date', () => {
     expect(read('RCCM', ['Date d’immatriculation : 31/02/2021']).DATE_IMMATRICULATION).toMatchObject({ confiance: 'FAIBLE', formatValide: false });
   });

@@ -3,7 +3,7 @@
  * fixed patterns, never interpreted, so a sentence addressed to a machine has no effect.
  * A result states what is written, never that the document is authentic or fraudulent.
  */
-export const ENGINE_VERSION = 'regles-1+ocr-1';
+export const ENGINE_VERSION = 'regles-2+ocr-1';
 
 // On 108 degraded synthetic scans, every well-formed wrong value had a figure below this confidence.
 const CERTAIN_SCAN = 92;
@@ -34,6 +34,9 @@ const LABELS: Record<FieldCode, RegExp> = {
   TOTAL_BILAN: amountAfter('total (?:du |général du )?bilan'),
   RESULTAT_NET: amountAfter('résultat net'),
 };
+
+// A multiplier, often in a heading, changes every amount of the document by a factor of a thousand or more.
+const SCALED = /(?:\ben|\()\s*(?:milliers|millions|milliards)\b/i;
 
 const identifier = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -76,6 +79,7 @@ export function normalizeFieldValue(code: FieldCode, raw: string): string | null
 }
 
 export function readFields(typeDocument: string, pages: string[], company: KnownCompany, scans: (number[] | null)[] = []): ReadField[] {
+  const scaled = pages.some((text) => SCALED.test(text));
   return (EXPECTED[typeDocument] ?? ['RCCM', 'NIF']).map((code) => {
     const found: { valeur: string; page: number; valid: boolean; scan: number | null }[] = [];
     pages.forEach((text, index) => {
@@ -83,7 +87,7 @@ export function readFields(typeDocument: string, pages: string[], company: Known
         const match = LABELS[code].exec(line);
         const raw = (match?.[1] ?? match?.[2])?.trim();
         if (!raw) continue;
-        const value = READERS[code](raw);
+        const value = scaled && READERS[code] === readAmount ? null : READERS[code](raw);
         found.push({ valeur: value ?? raw.slice(0, 60), page: index + 1, valid: value !== null, scan: scans[index] ? scans[index][row] ?? 0 : null });
       }
     });
