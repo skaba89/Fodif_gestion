@@ -21,6 +21,30 @@ Aucune valeur de départ n'est connue : elle se mesure avec le FODIP pendant le 
 | Part des échéances échues réglées | `/direction/indicateurs` |
 | Entreprises visitées après financement | `/direction/visites` |
 
+La valeur de départ et la cible de chaque ligne sont à fixer ensemble ; elles sont vides aujourd'hui.
+
+## Ce qui est prouvé, et ce qui ne l'est pas
+
+| Sujet | Prouvé sur données fictives | Pas prouvé |
+|---|---|---|
+| Parcours | Un dossier suivi du dépôt à l'audit, par sept comptes | Usage par de vrais agents |
+| Accès | Refus vérifiés pour 8 rôles | Test d'intrusion externe |
+| Pièces | Lecture assistée, ressaisie obligatoire sur un scan | Vraies pièces, même anonymisées |
+| Banque et trésorerie | Relevé et chiffres inventés | Connexion à une banque, au FGPE ou à Kora Finance |
+| Continuité | Sauvegarde, restauration, retour à la version précédente | Hébergement définitif, délais engagés |
+| Charge | 20 lectures simultanées sous 2 s, 100 sans erreur | Capacité nationale |
+
+## Offre en quatre lots
+
+Découpage proposé par DSIG, à discuter. Le devis suit l'atelier.
+
+| Lot | Contenu | Se termine par |
+|---|---|---|
+| 1. Cadrer | Atelier, règles de gestion, mesure de départ, plan du pilote | Périmètre signé |
+| 2. Instruire | Demandes, pièces, lecture assistée, score, comité | Recette sur données fictives |
+| 3. Financer et garantir | Prêts, garanties, échéances, rapprochement, risques | Contrôle des montants par la Direction financière |
+| 4. Suivre et exploiter | Visites, indicateurs, audit, formation, support, sauvegardes | Essai de restauration et bilan |
+
 ## Pilote proposé : 90 jours
 
 | Jours | Travail | Sortie |
@@ -42,6 +66,11 @@ seul.
 6. Conventions avec la banque pilote et, si besoin, avec le FGPE.
 
 Le budget n'est pas estimé ici : il dépend de l'hébergement et du prestataire de sécurité retenus.
+
+## Prochaine étape
+
+Un atelier d'une demi-journée avec la Direction, l'instruction, la Direction financière et la DSI, pour choisir le programme, la
+région, la banque et les indicateurs du pilote. Supports : `docs/demo/presentation.pptx` et `docs/demo/maquette.html`.
 
 ## Avis
 
