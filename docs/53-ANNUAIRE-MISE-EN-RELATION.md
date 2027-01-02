@@ -24,7 +24,6 @@ n'est mise en avant et aucune donnée n'est collectée ailleurs.
 
 - Les grands donneurs d'ordre doivent être inscrits comme entreprise ; il n'existe pas de compte dédié.
 - Pas de notification lors d'une proposition : elle apparaît dans l'annuaire.
-- Les publications ne figurent pas encore dans l'export « Mes données ».
 - Un texte retiré reste dans la base et dans l'audit ; la durée de conservation est à fixer.
 - À valider par le FODIP : texte d'accord, critères de contrôle, liste des activités et seuil de 3.
 

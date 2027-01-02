@@ -43,9 +43,10 @@ export default function MesDonneesPage() {
     <Breadcrumbs items={[{ label: 'Mon espace', href: returnPath }, { label: 'Mes données' }]} />
     <p className={portal.eyebrow}>Droits des personnes</p><h1 className={portal.title}>Mes données personnelles</h1>
     <p className={portal.lead}>
-      Conformément au droit d’accès à vos données, vous pouvez télécharger une copie de tout ce que la plateforme
+      Conformément au droit d’accès à vos données, vous pouvez télécharger une copie de ce que la plateforme
       détient sur votre compte : profil, et, pour un compte PME, les informations de votre entreprise, ses
-      dirigeants et vos dossiers de financement. Le fichier est au format JSON, lisible par tout tableur ou éditeur
+      dirigeants, vos dossiers, financements, garanties, trésorerie partagée, accompagnement, annuaire et visites.
+      Les fichiers et les photos eux-mêmes ne sont pas joints : le fichier précise ce qui n’y figure pas. Le fichier est au format JSON, lisible par tout tableur ou éditeur
       de texte.
     </p>
     {message && <div className={`${portal.notice} ${portal.section}`} role="status">{message}</div>}

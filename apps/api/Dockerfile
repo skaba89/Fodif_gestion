@@ -31,9 +31,18 @@ ENV NODE_ENV=production
 # The immutable Node base digest can lag a Debian point-security rebuild. Upgrade the runtime
 # PCRE2 library explicitly: Trivy blocks known HIGH findings and Debian already publishes the
 # corrected bookworm package (CVE-2026-86145 and CVE-2026-89161).
+# The purge then really uninstalls what neither Node.js (it embeds its own zlib and OpenSSL) nor the
+# start scripts use: package managers, perl, gzip, systemd/udev and zlib libraries. Five accepted
+# CVEs leave the image with their packages, the CRITICAL zlib1g one included. dpkg removes itself
+# last: no package can be installed in this image any more. See docs/61-SECURITE-DONNEES-CONFORMITE.md.
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends --only-upgrade libpcre2-8-0 \
-  && rm -rf /var/lib/apt/lists/*
+  && rm -rf /var/lib/apt/lists/* \
+  && dpkg --purge --force-depends --force-remove-essential \
+    apt libapt-pkg6.0 gpgv util-linux util-linux-extra bsdutils mount login e2fsprogs logsave \
+    perl-base gzip ncurses-bin libsystemd0 libudev1 zlib1g dpkg \
+  && node -e "const z=require('zlib');if(z.gunzipSync(z.gzipSync('ok'))+''!=='ok')process.exit(1)" \
+  && bash -c true
 # npm (and, on this 24.x line, Corepack too - see the `dependencies` stage above) ships inside the
 # base Node.js image for building/installing - this runtime stage never invokes any of them (CMD
 # only ever runs `node`), yet npm's own bundled dependencies (it vendors its own tar,

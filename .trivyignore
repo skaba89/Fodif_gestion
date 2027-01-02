@@ -65,43 +65,18 @@
 # celle du 2026-12-02 plus haut. Le suffixe `exp:` est appliqué par Trivy : dès le 2027-04-01
 # (00:00 UTC), ces CVE bloquent de nouveau la CI. Ne pas repousser la date sans nouvelle décision.
 
-# gzip - information disclosure via global buffer overflow in LZH decompression. Sévérité :
-# MEDIUM. Debian status: fix_deferred, no fixed version. gzip is never invoked by this image at
-# runtime.
-CVE-2026-41992 exp:2027-04-01
+# RETRAIT DU 2027-01-01 (P04) : 5 exceptions retirées parce que leurs paquets ne sont plus dans les
+# images (gzip, libsystemd0/libudev1, perl, zlib1g, dpkg - voir la purge dans les deux Dockerfiles).
+# Restent 3 exceptions, toujours acceptées jusqu'au 2027-03-31 inclus, sans prolongation.
 
 # libacl1 - symlink traversal privilege escalation via libacl functions. Sévérité : HIGH. Debian
 # status: affected (implicit), no fixed version. Not linked against by anything this image runs.
 CVE-2026-54369 exp:2027-04-01
 
-# systemd (libsystemd0, libudev1) - local privilege escalation via systemd-homed missing
-# home-record signature verification. Sévérité : HIGH. Debian status: affected, no fixed version.
-# systemd-homed is not present or reachable in this container (no init system, no user home
-# records).
-CVE-2026-16742 exp:2027-04-01
-
-# ncurses (libtinfo6, ncurses-base, ncurses-bin) - buffer overflow, potential arbitrary code
+# ncurses (libtinfo6, ncurses-base ; ncurses-bin est retiré de l'image) - buffer overflow, potential arbitrary code
 # execution. Sévérité : HIGH. Debian status: affected, no fixed version. Not invoked by this image
 # (no interactive terminal UI in either the API or the Next.js server).
 CVE-2025-69720 exp:2027-04-01
-
-# perl-Archive-Tar - denial of service via crafted tar header with an oversized entry. Sévérité :
-# MEDIUM. Debian status: fix_deferred, no fixed version. perl-Archive-Tar never invoked here.
-CVE-2026-9538 exp:2027-04-01
-
-# zlib1g - integer overflow and heap-based buffer overflow in zipOpenNewFileInZip4_6. Sévérité :
-# CRITICAL. Debian status: will_not_fix (Debian's own security team has explicitly declined to
-# patch this one, not merely "not yet") - this one has no upstream fix to wait for, unlike the
-# other 13; it stays accepted durably, re-affirmed at each 90-day review rather than expected to
-# resolve itself. zipOpenNewFileInZip4_6 is a zlib zip-writing helper neither Node.js nor either
-# application here calls (Node's own zlib usage is read/decompress-oriented; no zip file is ever
-# created by this codebase).
-CVE-2023-45853 exp:2027-04-01
-
-# dpkg - modification ou suppression de fichiers par liens symboliques lors du dépaquetage d'un
-# paquet SOURCE « 3.0 (quilt) » piégé. Sévérité Trivy : HIGH. Debian bookworm : postponed (Minor
-# issue), sans version corrigée. L'image en exécution ne dépaquette aucun paquet source Debian.
-CVE-2026-91094 exp:2027-04-01
 
 # glibc (libc6, libc-bin) - débordement de tampon dans wcrtomb/wcsrtombs avec les jeux de caractères
 # CP1255 (locale yi_US uniquement) et CP1258 (aucune locale). Sévérité Trivy : HIGH. Debian bookworm :

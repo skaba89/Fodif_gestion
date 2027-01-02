@@ -20,6 +20,8 @@ describe('DataRightsService', () => {
         exportEnterprise: jest.fn().mockResolvedValue({ id: 'ent-1', raisonSociale: 'ACME' }),
         exportDirigeants: jest.fn().mockResolvedValue([{ id: 'dir-1', nom: 'Diallo' }]),
         exportDossiers: jest.fn().mockResolvedValue([{ id: 'd-1', statut: 'SOUMIS' }]),
+        exportCommunications: jest.fn().mockResolvedValue({ notifications: [], whatsapp: null }),
+        exportActivity: jest.fn().mockResolvedValue({ documents: [] }),
         auditExport: jest.fn().mockResolvedValue(undefined),
       };
       const service = new DataRightsService(repository as never);
@@ -40,6 +42,8 @@ describe('DataRightsService', () => {
     it('omits the enterprise section for an account with no entrepriseId (FODIP staff, partner bank...)', async () => {
       const repository = {
         exportProfile: jest.fn().mockResolvedValue({ id: 'user-2', email: 'staff@fodip.gov.gn' }),
+        exportCommunications: jest.fn().mockResolvedValue({ notifications: [], whatsapp: null }),
+        exportActivity: jest.fn().mockResolvedValue({ documents: [] }),
         auditExport: jest.fn().mockResolvedValue(undefined),
       };
       const service = new DataRightsService(repository as never);
@@ -49,6 +53,7 @@ describe('DataRightsService', () => {
       expect(result).not.toHaveProperty('entreprise');
       expect(result).not.toHaveProperty('dirigeants');
       expect(result).not.toHaveProperty('dossiers');
+      expect(repository.exportActivity).not.toHaveBeenCalled();
     });
   });
 
