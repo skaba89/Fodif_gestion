@@ -1,56 +1,94 @@
 #!/usr/bin/env bash
+# Proves that a backup restores everything, on a copy of a disposable platform (docs/63): same rows, same exact
+# amounts, same structure, same files, and an API that works on the copy. Also proves that this test can fail:
+# an altered value and a damaged archive must both be detected.
 set -euo pipefail
+cd "$(dirname "$0")/.."
+source scripts/resilience-lib.sh
 
-# FODIP Digital 2030 - Axe C6 (docs/14-ROADMAP-SAAS-PREMIUM.md)
-#
-# Proves a backup can actually be restored, not just created - "sauvegardes automatisées ET
-# testées (restauration)" per the roadmap wording, not automated backups alone. Runs against the
-# live docker-compose Postgres (see .github/workflows/ci.yml, right after the existing Docker
-# smoke test): backs up the seeded database, restores it into a disposable scratch database, and
-# compares every table's row count between the original and the restored copy. Exits non-zero on
-# any mismatch, so a real regression in the dump/restore path fails CI rather than going unnoticed
-# until an actual disaster-recovery attempt.
+echo "1/6 Sauvegarde de la base et des fichiers"
+start=$(now_ms)
+make_backup
+backup_ms=$(($(now_ms) - start))
 
-POSTGRES_USER="${POSTGRES_USER:-fodip}"
-POSTGRES_DB="${POSTGRES_DB:-fodip}"
-SCRATCH_DB="fodip_restore_test"
-DUMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$DUMP_DIR"; docker compose exec -T postgres psql --username "$POSTGRES_USER" --dbname postgres -c "DROP DATABASE IF EXISTS $SCRATCH_DB;" >/dev/null 2>&1 || true' EXIT
+echo "2/6 Restauration dans une copie jetable"
+start=$(now_ms)
+restore_backup
+restore_ms=$(($(now_ms) - start))
 
-psql_scalar() {
-  # $1: database, $2: SQL. -A/-t: unaligned, tuples-only - a bare value, one per row.
-  docker compose exec -T postgres psql --username "$POSTGRES_USER" --dbname "$1" --tuples-only --no-align --command "$2"
+echo "3/6 Comparaison du contenu"
+fingerprint "$scratch_db" > "$work/restored"
+diff <(cut -d'|' -f1-2 "$work/original") <(cut -d'|' -f1-2 "$work/restored") || fail "objets en plus ou en moins dans la copie"
+diff "$work/original" "$work/restored" || fail "la copie restaurée diffère de l'original"
+cut -d'|' -f1 "$work/restored" | sort | uniq -c | awk '{ printf "  %s : %s identique(s)\n", $2, $1 }'
+storage "$scratch_db" "$scratch_bucket" check
+
+echo "4/6 Le contrôle détecte les altérations"
+# $1: what changes. $2: the change, rolled back. $3: the objects that must differ, and no other.
+must_differ() {
+  fingerprint "$scratch_db" "$2" > "$work/altered"
+  local found; found=$(diff "$work/restored" "$work/altered" | grep '^[<>]' | cut -c3- | cut -d'|' -f1-2 | sort -u | paste -sd' ' || true)
+  [ "$found" = "$3" ] || fail "$1 : attendu « $3 », obtenu « $found »"
+  echo "  détecté : $1"
 }
+must_differ "un centime sur une échéance" \
+  "UPDATE echeances SET capital_du = capital_du + 0.01 WHERE id = (SELECT min(id::text)::uuid FROM echeances);" \
+  "sum|public.echeances.capital_du table|public.echeances"
+must_differ "une microseconde sur une date" \
+  "UPDATE utilisateurs SET created_at = created_at + interval '1 microsecond' WHERE email = 'pme@fodip.local';" \
+  "table|public.utilisateurs"
+must_differ "un déclencheur d'immutabilité désactivé" \
+  "ALTER TABLE visite_photos DISABLE TRIGGER trg_prevent_field_photo_mutation;" \
+  "trigger|public.visite_photos.trg_prevent_field_photo_mutation"
+must_differ "une valeur de plus dans une règle" \
+  "ALTER TABLE decaissements DROP CONSTRAINT ck_decaissements_statut, ADD CONSTRAINT ck_decaissements_statut CHECK (statut IN ('PREVU', 'EFFECTUE', 'ANNULE', 'AUTRE'));" \
+  "constraint|public.decaissements.ck_decaissements_statut"
+must_differ "un index supprimé" "DROP INDEX idx_visite_photos_visite;" "index|public.idx_visite_photos_visite"
 
-table_counts() {
-  local db="$1" table
-  psql_scalar "$db" \
-    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name;" \
-    | while IFS= read -r table; do
-        [ -z "$table" ] && continue
-        printf '%s %s\n' "$table" "$(psql_scalar "$db" "SELECT count(*) FROM \"$table\";")"
-      done
+# $1: what changes. $2: the change, kept until the restore of step 5. $3: the expected count.
+must_report() {
+  pg "$scratch_db" --command "$2"
+  storage "$scratch_db" "$scratch_bucket" check > "$work/references" && fail "$1 : non détecté"
+  grep -q "$3" "$work/references" || fail "$1 : rapport inattendu"
+  echo "  détecté : $1"
 }
+must_report "une pièce différente de son empreinte" \
+  "UPDATE dossier_documents SET checksum_sha256 = repeat('0', 64) WHERE id = (SELECT min(id::text)::uuid FROM dossier_documents)" "altérés : 1"
+must_report "une référence sans fichier et un fichier orphelin" \
+  "UPDATE dossier_documents SET storage_key = storage_key || '.perdu' WHERE id = (SELECT min(id::text)::uuid FROM dossier_documents)" \
+  "manquants : 1, altérés : 0, orphelins : 1"
 
-echo "1/4 Backing up '$POSTGRES_DB'..."
-bash scripts/backup-postgres.sh "$DUMP_DIR"
-DUMP_FILE="$(find "$DUMP_DIR" -name '*.dump' -print -quit)"
+echo "5/6 Une archive endommagée est refusée, sans toucher à la cible"
+# $1: description, $2: archive. Without its checksum file, pg_restore itself must fail and change nothing.
+must_refuse() {
+  fingerprint "$scratch_db" > "$work/target"
+  if bash scripts/restore-postgres.sh "$2" --target-db "$scratch_db" > /dev/null 2>&1; then fail "$1 : archive acceptée"; fi
+  fingerprint "$scratch_db" | cmp --silent - "$work/target" || fail "$1 : la cible a été modifiée"
+  echo "  refusé : $1"
+}
+size=$(stat --format %s "$dump")
+head -c $((size * 2 / 3)) "$dump" > "$work/truncated.dump"
+must_refuse "archive tronquée, sans empreinte" "$work/truncated.dump"
+cp "$dump" "$work/flipped.dump"
+printf '\xff\x00\xff\x00' | dd of="$work/flipped.dump" bs=1 seek=$((size - 200)) conv=notrunc status=none
+cp "$dump.sha256" "$work/flipped.dump.sha256"
+must_refuse "quatre octets modifiés, avec empreinte" "$work/flipped.dump"
+object="$(find "$work/objects" -type f ! -name manifest.json -print -quit)"
+[ -n "$object" ] || fail "aucun fichier dans la sauvegarde : lancer scripts/docker-smoke.sh avant"
+printf 'x' >> "$object"
+storage "$scratch_db" "$scratch_bucket" restore /work/objects > "$work/refusal" 2>&1 && fail "fichier endommagé accepté"
+grep -q 'Damaged file' "$work/refusal" || fail "refus pour une autre raison que l'endommagement"
+echo "  refusé : fichier endommagé dans la sauvegarde"
 
-echo "2/4 Creating scratch database '$SCRATCH_DB'..."
-docker compose exec -T postgres psql --username "$POSTGRES_USER" --dbname postgres \
-  --command "DROP DATABASE IF EXISTS $SCRATCH_DB;" --command "CREATE DATABASE $SCRATCH_DB;"
+# The real recovery path: the target already holds data, here the altered references of step 4.
+bash scripts/restore-postgres.sh "$dump" --target-db "$scratch_db" > /dev/null
+fingerprint "$scratch_db" | cmp --silent - "$work/restored" || fail "restauration par-dessus une base existante infidèle"
+echo "  restauration fidèle par-dessus une base modifiée"
 
-echo "3/4 Restoring into '$SCRATCH_DB'..."
-bash scripts/restore-postgres.sh "$DUMP_FILE" --target-db "$SCRATCH_DB" --force
+echo "6/6 L'application redémarre sur la copie"
+start=$(now_ms)
+start_api restored
+api_ms=$(($(now_ms) - start))
+check read
 
-echo "4/4 Comparing row counts, table by table..."
-original="$(table_counts "$POSTGRES_DB")"
-restored="$(table_counts "$SCRATCH_DB")"
-
-if [ "$original" != "$restored" ]; then
-  echo "Row counts differ between the original and the restored database:" >&2
-  diff <(echo "$original") <(echo "$restored") >&2 || true
-  exit 1
-fi
-
-echo "Backup/restore verified: row counts match for every table."
+echo "Sauvegarde vérifiée. Mesures : sauvegarde ${backup_ms} ms, restauration ${restore_ms} ms, démarrage de l'API ${api_ms} ms."

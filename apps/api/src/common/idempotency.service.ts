@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 
 interface IdempotencyRow {
@@ -48,20 +48,24 @@ export class IdempotencyService {
 
     if (claim.rows[0]) {
       // We won the race for this key - actually run the operation.
+      let result: T;
       try {
-        const result = await handler();
-        await this.db.query(
-          `UPDATE idempotency_keys SET statut_reponse = 200, corps_reponse = $2, completed_at = NOW() WHERE id = $1`,
-          [claim.rows[0].id, JSON.stringify(result)],
-        );
-        return result;
+        result = await handler();
       } catch (error) {
-        // A failed attempt (validation error, conflict, transient DB issue) must stay retryable
-        // under the same key - only a successful write is idempotency-protected, an error is not
-        // "the outcome" a retry should be handed back verbatim.
-        await this.db.query(`DELETE FROM idempotency_keys WHERE id = $1`, [claim.rows[0].id]);
+        // Only an explicit refusal proves that nothing was written: the same key may then be used again.
+        // After any other failure (connection cut at COMMIT, reading back what was just written), the
+        // operation may be recorded. The key stays taken, so that a retry can never execute it twice.
+        if (error instanceof HttpException && error.getStatus() < 500) {
+          await this.db.query(`DELETE FROM idempotency_keys WHERE id = $1`, [claim.rows[0].id]);
+        }
         throw error;
       }
+      // Outside the try: if this fails, the operation is recorded and the key must not be released.
+      await this.db.query(
+        `UPDATE idempotency_keys SET statut_reponse = 200, corps_reponse = $2, completed_at = NOW() WHERE id = $1`,
+        [claim.rows[0].id, JSON.stringify(result)],
+      );
+      return result;
     }
 
     // Someone else already claimed this key (a genuine concurrent retry, or the exact same
@@ -73,9 +77,8 @@ export class IdempotencyService {
     );
     const row = existing.rows[0];
     if (!row) {
-      // The claim exists but hasn't completed yet (still mid-flight) or was rolled back and not
-      // yet retried - either way, this is not this request's job to execute the write.
-      throw new ConflictException('This request is already being processed with the same idempotency key. Retry shortly.');
+      // Still running, or interrupted with an unknown outcome: never this request's job to execute the write.
+      throw new ConflictException('Cette opération a déjà été envoyée. Actualisez la page et vérifiez si elle est enregistrée avant de la saisir à nouveau.');
     }
     if (row.requestHash !== requestHash) {
       throw new ConflictException('This idempotency key was already used with a different request payload.');

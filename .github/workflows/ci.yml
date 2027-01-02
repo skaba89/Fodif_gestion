@@ -384,6 +384,22 @@ jobs:
       - name: Backup and restore smoke test (axe C6)
         if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
         run: bash scripts/test-backup-restore.sh
+        env:
+          RESILIENCE_TEST_DISPOSABLE: "yes"
+
+      # Both work on a copy (scratch database and bucket); the outage test also stops and restarts PostgreSQL
+      # and MinIO. Before the browser tests, which change the applications these checks use.
+      - name: Rollback to the previous version and back (docs/63)
+        if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
+        run: bash scripts/test-rollback.sh
+        env:
+          RESILIENCE_TEST_DISPOSABLE: "yes"
+
+      - name: PostgreSQL and object storage outages (docs/63)
+        if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}
+        run: bash scripts/test-outage.sh
+        env:
+          RESILIENCE_TEST_DISPOSABLE: "yes"
 
       - name: Install Playwright browsers
         if: ${{ !cancelled() && steps.start-platform.outcome == 'success' }}

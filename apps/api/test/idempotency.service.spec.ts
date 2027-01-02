@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { IdempotencyService } from '../src/common/idempotency.service';
 
 function makeDb(queryImpl: (sql: string, values: unknown[]) => Promise<{ rows: unknown[] }>) {
@@ -81,18 +81,42 @@ describe('IdempotencyService', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it('deletes the claim and stays retryable when the handler itself fails', async () => {
+  it('deletes the claim and stays retryable when the operation is refused', async () => {
     const db = makeDb(async (sql) => {
       if (sql.startsWith('INSERT INTO idempotency_keys')) return { rows: [{ id: 'claim-1' }] };
       if (sql.startsWith('DELETE FROM idempotency_keys')) return { rows: [] };
       throw new Error(`unexpected query: ${sql}`);
     });
     const service = new IdempotencyService(db as never);
-    const handler = jest.fn().mockRejectedValue(new Error('validation failed'));
+    const handler = jest.fn().mockRejectedValue(new BadRequestException('validation failed'));
 
     await expect(service.run('financings.plan_disbursement', 'key-1', 'user-1', { montant: 999 }, handler))
       .rejects.toThrow('validation failed');
     const deleteCall = db.query.mock.calls.find(([sql]) => (sql as string).startsWith('DELETE FROM idempotency_keys'));
     expect(deleteCall?.[1]).toEqual(['claim-1']);
+  });
+
+  it.each([
+    ['the connection is cut during the operation', jest.fn().mockRejectedValue(new Error('Connection terminated unexpectedly'))],
+    ['the service is unavailable after the write', jest.fn().mockRejectedValue(new ServiceUnavailableException())],
+    ['the result cannot be stored', jest.fn().mockResolvedValue({ id: 'repayment-1' })],
+  ])('keeps the key taken when %s, so that a retry cannot execute it twice', async (_case, handler) => {
+    let claimed = false;
+    const db = makeDb(async (sql) => {
+      if (sql.startsWith('INSERT INTO idempotency_keys')) {
+        const won = !claimed;
+        claimed = true;
+        return { rows: won ? [{ id: 'claim-1' }] : [] };
+      }
+      if (sql.startsWith('SELECT')) return { rows: [] };
+      if (sql.startsWith('DELETE')) claimed = false;
+      if (sql.startsWith('UPDATE')) throw new Error('Connection terminated unexpectedly');
+      return { rows: [] };
+    });
+    const service = new IdempotencyService(db as never);
+
+    await expect(service.run('financings.create_repayment', 'key-1', 'user-1', { montant: 999 }, handler)).rejects.toThrow();
+    await expect(service.run('financings.create_repayment', 'key-1', 'user-1', { montant: 999 }, handler)).rejects.toBeInstanceOf(ConflictException);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 });
